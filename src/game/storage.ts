@@ -1,10 +1,12 @@
 import type { Lang } from './strings';
+import { recordDaily, type StreakState } from '../core/daily';
 
 export type Speed = 'slow' | 'normal' | 'fast';
 
 export interface SaveData {
   version: 1;
   completed: Record<string, { bestTicks: number; at: string }>;
+  daily: StreakState & { results: Record<number, number> };
   /** Coach tips already shown, by id. */
   tips: Record<string, true>;
   settings: { sound: boolean; symbols: boolean; speed: Speed; lang: Lang; relax: boolean };
@@ -18,6 +20,7 @@ function defaults(): SaveData {
     version: 1,
     completed: {},
     tips: {},
+    daily: { lastDay: 0, streak: 0, best: 0, tokens: 0, results: {} },
     settings: { sound: true, symbols: false, speed: 'normal', lang: hindi ? 'hi' : 'en', relax: false },
   };
 }
@@ -31,7 +34,7 @@ export function load(): SaveData {
     if (raw) {
       const d = JSON.parse(raw) as SaveData;
       const base = defaults();
-      cache = { ...base, ...d, tips: d.tips ?? {}, settings: { ...base.settings, ...d.settings } };
+      cache = { ...base, ...d, tips: d.tips ?? {}, daily: { ...base.daily, ...d.daily }, settings: { ...base.settings, ...d.settings } };
       return cache;
     }
   } catch {
@@ -69,5 +72,15 @@ export function markTip(id: string): void {
 export function resetTutorial(): void {
   const d = load();
   for (const k of Object.keys(d.tips)) delete d.tips[k];
+  save();
+}
+
+/** Save a Daily Rang finish (best time kept) and update the streak. */
+export function markDaily(n: number, ticks: number): void {
+  const d = load();
+  const prev = d.daily.results[n];
+  if (prev === undefined || ticks < prev) d.daily.results[n] = ticks;
+  const next = recordDaily(d.daily, n);
+  d.daily = { ...next, results: d.daily.results };
   save();
 }

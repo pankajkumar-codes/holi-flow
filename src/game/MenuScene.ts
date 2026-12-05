@@ -3,10 +3,11 @@ import { LEVELS } from './levels';
 import { STRINGS } from './strings';
 import { load } from './storage';
 import * as sfx from './audio';
-import { THEME, W, hexToInt, text } from './theme';
+import { THEME, W, button, hexToInt, text } from './theme';
 import { CHAPTERS, LEVELS_PER_CHAPTER } from '../levels/plan';
 import { openSettings } from './settingsSheet';
 import type { LevelData } from '../core/types';
+import { dailyLevel, dailyNumber, liveStreak, msUntilNextDaily } from '../core/daily';
 
 /** Draw a level's picture into a box: painted, or a faint silhouette. */
 export function drawThumb(g: Phaser.GameObjects.Graphics, lvl: LevelData, cx: number, cy: number, box: number, painted: boolean, alpha = 1): void {
@@ -48,7 +49,44 @@ export function lockIcon(scene: Phaser.Scene, x: number, y: number): void {
   g.fillStyle(THEME.soft, 1).fillRoundedRect(x - 13, y - 6, 26, 20, 5);
 }
 
-/** Home: logo and the chapter list. */
+/** Bottom bar shared by Home and Album. */
+export function navBar(scene: Phaser.Scene, active: 'home' | 'album'): void {
+  const t = STRINGS[load().settings.lang];
+  const g = scene.add.graphics();
+  g.fillStyle(0xffffff, 1).fillRect(0, 1176, W, 104);
+  g.fillStyle(THEME.lip, 1).fillRect(0, 1172, W, 4);
+  const items: [string, 'home' | 'album' | 'settings', number][] = [[t.home, 'home', 120], [t.album, 'album', 360], [t.settings, 'settings', 600]];
+  for (const [label, key, x] of items) {
+    const on = key === active;
+    const ic = scene.add.graphics();
+    ic.lineStyle(4, on ? THEME.accent : THEME.ink, 1);
+    if (key === 'home') {
+      ic.beginPath().moveTo(x - 16, 1208).lineTo(x, 1194).lineTo(x + 16, 1208).strokePath();
+      ic.strokeRect(x - 12, 1206, 24, 18);
+    } else if (key === 'album') {
+      ic.strokeRoundedRect(x - 16, 1194, 32, 28, 4);
+      ic.beginPath().moveTo(x - 12, 1218).lineTo(x - 2, 1206).lineTo(x + 4, 1212).lineTo(x + 8, 1208).lineTo(x + 12, 1218).strokePath();
+    } else {
+      ic.strokeCircle(x, 1208, 7);
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        ic.lineBetween(x + Math.cos(a) * 11, 1208 + Math.sin(a) * 11, x + Math.cos(a) * 15, 1208 + Math.sin(a) * 15);
+      }
+    }
+    if (on) g.fillStyle(THEME.accent, 1).fillRoundedRect(x - 24, 1178, 48, 5, 2);
+    text(scene, x, 1246, label, 22, on ? THEME.brandDarkHex : THEME.inkHex, '700');
+    const z = scene.add.zone(x, 1228, 200, 104).setInteractive({ useHandCursor: true });
+    z.on('pointerdown', () => {
+      if (key === active) return;
+      if (key === 'settings') openSettings(scene, ({ replayTutorial }) => (replayTutorial ? scene.scene.start('play', { index: 0 }) : scene.scene.restart()));
+      else scene.scene.start(key === 'home' ? 'menu' : 'album');
+    });
+  }
+}
+
+let firstLaunchHandled = false;
+
+/** Home: Daily Rang card, chapter list, bottom bar. */
 export class MenuScene extends Phaser.Scene {
   constructor() {
     super('menu');
@@ -59,70 +97,77 @@ export class MenuScene extends Phaser.Scene {
     const s = load();
     sfx.setSoundEnabled(s.settings.sound);
     const t = STRINGS[s.settings.lang];
+    // A brand-new player goes straight into the guided first level.
+    if (!firstLaunchHandled) {
+      firstLaunchHandled = true;
+      if (!Object.keys(s.completed).length && !s.tips.tut1) {
+        this.scene.start('play', { index: 0 });
+        return;
+      }
+    }
     this.cameras.main.setBackgroundColor(THEME.bg);
 
-    // At most 6 soft powder blobs (style guide §8).
     const deco = this.add.graphics();
-    const blobs: [number, number, number, number][] = [[90, 90, 70, 0xff6bcc], [640, 70, 60, 0xffe111], [600, 240, 40, 0x5dc3ff], [70, 260, 34, 0x30ab5f], [380, 40, 26, 0xf1a305], [700, 300, 22, 0xe0218a]];
+    const blobs: [number, number, number, number][] = [[80, 70, 60, 0xff6bcc], [650, 60, 50, 0xffe111], [610, 190, 34, 0x5dc3ff], [60, 200, 28, 0x30ab5f], [380, 30, 22, 0xf1a305], [700, 250, 18, 0xe0218a]];
     for (const [x, y, r, c] of blobs) deco.fillStyle(c, 0.2).fillCircle(x, y, r);
-    text(this, W / 2, 150, t.title, 96, THEME.accentHex, '800');
-    text(this, W / 2, 222, t.tagline, 28, THEME.softHex, '600');
+    text(this, W / 2, 110, t.title, 84, THEME.accentHex, '800');
+    text(this, W / 2, 172, t.tagline, 26, THEME.softHex, '600');
 
-    const gear = this.add.container(656, 72);
-    const gg = this.add.graphics();
-    gg.fillStyle(THEME.lip, 1).fillCircle(0, 4, 32);
-    gg.fillStyle(0xffffff, 1).fillCircle(0, 0, 32);
-    gg.lineStyle(4, THEME.ink, 1).strokeCircle(0, 0, 8);
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      gg.lineBetween(Math.cos(a) * 12, Math.sin(a) * 12, Math.cos(a) * 17, Math.sin(a) * 17);
+    // Daily Rang card
+    const today = dailyNumber();
+    const doneToday = s.daily.results[today] !== undefined;
+    const streak = liveStreak(s.daily, today);
+    card(this, 40, 214, 640, 230, 0xffffff);
+    const hg = this.add.graphics();
+    hg.fillStyle(0xfde3f1, 1).fillRoundedRect(40, 214, 640, 52, { tl: 28, tr: 28, bl: 0, br: 0 });
+    text(this, 66, 240, `${t.daily} #${today}`, 28, THEME.brandDarkHex, '800').setOrigin(0, 0.5);
+    const date = new Date().toLocaleDateString(s.settings.lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+    text(this, 656, 240, date, 24, THEME.softHex, '600').setOrigin(1, 0.5);
+    hg.fillStyle(THEME.board, 1).fillRoundedRect(60, 280, 148, 148, 18);
+    // The daily picture is generated on demand, only once the card is drawn.
+    this.time.delayedCall(30, () => drawThumb(hg, dailyLevel(today), 134, 354, 130, doneToday));
+    const flame = this.add.graphics();
+    flame.fillStyle(streak > 0 ? 0xf1a305 : 0xd8c7a8, 1).fillCircle(252, 316, 18).fillTriangle(236, 312, 268, 312, 252, 280);
+    flame.fillStyle(0xffe111, 1).fillCircle(252, 320, 9);
+    text(this, 282, 302, t.streak.replace('{n}', `${streak}`), 30, THEME.inkHex, '800').setOrigin(0, 0.5);
+    text(this, 282, 336, t.tokens.replace('{n}', `${s.daily.tokens}`), 22, THEME.softHex, '600').setOrigin(0, 0.5);
+    if (doneToday) {
+      const ms = msUntilNextDaily();
+      const hh = Math.floor(ms / 3600000);
+      const mm = Math.floor((ms % 3600000) / 60000);
+      text(this, 444, 396, `${t.doneToday} ✓  ·  ${t.nextIn.replace('{t}', `${hh}:${String(mm).padStart(2, '0')}`)}`, 24, THEME.softHex, '700');
+    } else {
+      button(this, 444, 392, 400, 76, t.playToday, () => this.scene.start('play', { daily: today }), { size: 30 });
     }
-    gear.add(gg).setSize(88, 88).setInteractive({ useHandCursor: true });
-    gear.on('pointerdown', () => openSettings(this, ({ replayTutorial }) => (replayTutorial ? this.scene.start('play', { index: 0 }) : this.scene.restart())));
+    if (doneToday) {
+      const z = this.add.zone(360, 330, 640, 230).setInteractive({ useHandCursor: true });
+      z.on('pointerdown', () => this.scene.start('play', { daily: today }));
+    }
 
-    // Continue button for the next unfinished level.
-    const next = LEVELS.findIndex((l) => !s.completed[l.id]);
-    const nextIdx = next < 0 ? LEVELS.length - 1 : next;
-    card(this, 40, 280, 640, 150, 0xffffff, THEME.accent);
-    const ng = this.add.graphics();
-    ng.fillStyle(THEME.board, 1).fillRoundedRect(60, 296, 118, 118, 18);
-    drawThumb(ng, LEVELS[nextIdx], 119, 355, 100, false);
-    text(this, 200, 330, `${t.level} ${nextIdx + 1}`, 26, THEME.softHex, '600').setOrigin(0, 0.5);
-    text(this, 200, 372, LEVELS[nextIdx].name, 36, THEME.inkHex, '700').setOrigin(0, 0.5);
-    const pg = this.add.graphics();
-    pg.fillStyle(THEME.brandDark, 1).fillRoundedRect(500, 331, 150, 72, 36);
-    pg.fillStyle(THEME.accent, 1).fillRoundedRect(500, 325, 150, 72, 36);
-    text(this, 575, 359, t.play, 32, '#ffffff', '700');
-    const cz = this.add.zone(360, 355, 640, 150).setInteractive({ useHandCursor: true });
-    cz.on('pointerdown', () => {
-      sfx.tap();
-      this.scene.start('play', { index: nextIdx });
-    });
-
-    text(this, 40, 490, s.settings.lang === 'hi' ? 'अध्याय' : 'Chapters', 40, THEME.inkHex, '700').setOrigin(0, 0.5);
+    text(this, 40, 494, t.chapters, 36, THEME.inkHex, '700').setOrigin(0, 0.5);
     const doneTotal = LEVELS.filter((l) => s.completed[l.id]).length;
-    text(this, 680, 490, `${doneTotal} / ${LEVELS.length}`, 26, THEME.softHex, '700').setOrigin(1, 0.5);
+    text(this, 680, 494, `${doneTotal} / ${LEVELS.length}`, 26, THEME.softHex, '700').setOrigin(1, 0.5);
 
     CHAPTERS.forEach((ch, i) => {
-      const y = 540 + i * 128;
+      const y = 530 + i * 124;
       const first = i * LEVELS_PER_CHAPTER;
       const unlocked = isUnlocked(first);
       const done = LEVELS.slice(first, first + LEVELS_PER_CHAPTER).filter((l) => s.completed[l.id]).length;
-      card(this, 40, y, 640, 108, unlocked ? 0xffffff : THEME.cardSunk);
+      card(this, 40, y, 640, 104, unlocked ? 0xffffff : THEME.cardSunk);
       const g = this.add.graphics();
-      g.fillStyle(THEME.board, 1).fillRoundedRect(56, y + 10, 88, 88, 16);
-      if (unlocked) drawThumb(g, LEVELS[first], 100, y + 54, 76, done > 0);
-      else lockIcon(this, 100, y + 56);
-      text(this, 168, y + 38, ch[s.settings.lang], 32, unlocked ? THEME.inkHex : THEME.softHex, '700').setOrigin(0, 0.5);
-      text(this, 168, y + 76, `${done} / ${LEVELS_PER_CHAPTER}`, 24, THEME.softHex, '600').setOrigin(0, 0.5);
+      g.fillStyle(THEME.board, 1).fillRoundedRect(56, y + 8, 88, 88, 16);
+      if (unlocked) drawThumb(g, LEVELS[first], 100, y + 52, 76, done > 0);
+      else lockIcon(this, 100, y + 54);
+      text(this, 168, y + 36, ch[s.settings.lang], 32, unlocked ? THEME.inkHex : THEME.softHex, '700').setOrigin(0, 0.5);
+      text(this, 168, y + 74, `${done} / ${LEVELS_PER_CHAPTER}`, 24, THEME.softHex, '600').setOrigin(0, 0.5);
       if (unlocked && done < LEVELS_PER_CHAPTER) {
-        g.fillStyle(THEME.cardSunk, 1).fillRoundedRect(470, y + 40, 180, 28, 14);
-        if (done) g.fillStyle(THEME.accent, 1).fillRoundedRect(470, y + 40, Math.max(28, (180 * done) / LEVELS_PER_CHAPTER), 28, 14);
+        g.fillStyle(THEME.cardSunk, 1).fillRoundedRect(470, y + 38, 180, 28, 14);
+        if (done) g.fillStyle(THEME.accent, 1).fillRoundedRect(470, y + 38, Math.max(28, (180 * done) / LEVELS_PER_CHAPTER), 28, 14);
       } else if (done === LEVELS_PER_CHAPTER) {
-        g.fillStyle(0x30ab5f, 1).fillCircle(626, y + 54, 24);
-        g.lineStyle(5, 0xffffff, 1).beginPath().moveTo(614, y + 54).lineTo(622, y + 62).lineTo(638, y + 46).strokePath();
+        g.fillStyle(0x30ab5f, 1).fillCircle(626, y + 52, 24);
+        g.lineStyle(5, 0xffffff, 1).beginPath().moveTo(614, y + 52).lineTo(622, y + 60).lineTo(638, y + 44).strokePath();
       }
-      const z = this.add.zone(360, y + 54, 640, 108).setInteractive({ useHandCursor: unlocked });
+      const z = this.add.zone(360, y + 52, 640, 104).setInteractive({ useHandCursor: unlocked });
       z.on('pointerdown', () => {
         if (!unlocked) {
           this.tweens.add({ targets: g, x: 6, duration: 40, yoyo: true, repeat: 2 });
@@ -132,6 +177,7 @@ export class MenuScene extends Phaser.Scene {
         this.scene.start('chapter', { chapter: i });
       });
     });
+    navBar(this, 'home');
   }
 }
 

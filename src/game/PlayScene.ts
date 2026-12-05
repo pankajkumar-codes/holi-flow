@@ -7,7 +7,8 @@ import { MASTER_PALETTE } from '../core/palette';
 import { spotAt } from '../core/track';
 import { LEVELS, levelName } from './levels';
 import { STRINGS, type Strings } from './strings';
-import { load, markCompleted, tipSeen, markTip, type Speed } from './storage';
+import { load, markCompleted, markDaily, tipSeen, markTip, type Speed } from './storage';
+import { dailyLevel, liveStreak, shareText } from '../core/daily';
 import * as sfx from './audio';
 import { drawSymbol, symbolInk } from './symbols';
 import { THEME, W, button, hexToInt, hint, text } from './theme';
@@ -60,14 +61,18 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   private chevronPhase = 0;
   private sheetOpen = false;
   private lastTap = new Map<number, number>();
+  /** Daily Rang number when playing the daily, else 0. */
+  private daily = 0;
 
   constructor() {
     super('play');
   }
 
-  init(data: { index?: number }): void {
-    this.levelIndex = data.index ?? 0;
-    this.level = LEVELS[this.levelIndex];
+  init(data: { index?: number; daily?: number }): void {
+    this.daily = data.daily ?? 0;
+    // The daily counts as a late level for coaching purposes.
+    this.levelIndex = this.daily ? 999 : data.index ?? 0;
+    this.level = this.daily ? dailyLevel(this.daily) : LEVELS[this.levelIndex];
     this.game2 = new Game(this.level, { relax: load().settings.relax });
     this.keys = paletteKeys(this.level);
     this.shooters.clear();
@@ -368,9 +373,14 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   }
 
   private drawTopBar(): void {
-    this.iconButton(64, 72, 'back', () => this.scene.start('chapter', { chapter: this.level.chapter ?? 0 }));
-    text(this, W / 2, 52, `${this.t.level} ${this.levelIndex + 1}`, 24, THEME.softHex, '600');
-    text(this, W / 2, 92, levelName(this.level, load().settings.lang), 38, THEME.inkHex, '700');
+    this.iconButton(64, 72, 'back', () => this.leave());
+    if (this.daily) {
+      text(this, W / 2, 52, this.t.dailySub, 22, THEME.softHex, '600');
+      text(this, W / 2, 92, `${this.t.daily} #${this.daily}`, 38, THEME.inkHex, '700');
+    } else {
+      text(this, W / 2, 52, `${this.t.level} ${this.levelIndex + 1}`, 24, THEME.softHex, '600');
+      text(this, W / 2, 92, levelName(this.level, load().settings.lang), 38, THEME.inkHex, '700');
+    }
     this.iconButton(568, 72, 'hint', () => this.coach.showHand());
     this.iconButton(656, 72, 'gear', () => {
       if (this.sheetOpen) return;
@@ -378,7 +388,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       openSettings(this, ({ replayTutorial }) => {
         this.sheetOpen = false;
         if (replayTutorial) this.scene.restart({ index: 0 });
-        else this.scene.restart({ index: this.levelIndex });
+        else this.restartSame();
       });
     });
   }
@@ -650,9 +660,19 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     sfx.splash(0.85 + (color % 4) * 0.1);
   }
 
+  private leave(): void {
+    if (this.daily) this.scene.start('menu');
+    else this.scene.start('chapter', { chapter: this.level.chapter ?? 0 });
+  }
+
+  private restartSame(): void {
+    this.scene.restart(this.daily ? { daily: this.daily } : { index: this.levelIndex });
+  }
+
   private onWin(): void {
     this.ended = true;
-    markCompleted(this.level.id, this.game2.tick);
+    if (this.daily) markDaily(this.daily, this.game2.tick);
+    else markCompleted(this.level.id, this.game2.tick);
     sfx.bloom();
     const cx = this.gx + (this.level.width * this.cs) / 2;
     const cy = this.gy + (this.level.height * this.cs) / 2;
@@ -700,8 +720,39 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       o.setDepth(31);
       items.push(o);
     };
-    const toMenu = () => this.scene.start('chapter', { chapter: this.level.chapter ?? 0 });
-    if (won) {
+    const toMenu = () => this.leave();
+    if (won && this.daily) {
+      const secs = Math.round((this.game2.tick * TICK_MS.normal) / 1000);
+      const d = load().daily;
+      const streak = liveStreak(d, this.daily);
+      const share = shareText(this.daily, this.level, secs, streak);
+      add(text(this, W / 2, top + 52, t.won, 52, THEME.accentHex, '800'));
+      add(text(this, W / 2, top + 100, `${t.daily} #${this.daily} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}${streak > 1 ? ' · ' + t.streak.replace('{n}', `${streak}`) : ''}`, 26, THEME.softHex, '700'));
+      const status = text(this, W / 2, top + 380, '', 24, THEME.brandDarkHex, '700');
+      add(status);
+      const copy = async () => {
+        try {
+          await navigator.clipboard.writeText(share);
+          status.setText(t.copied);
+        } catch {
+          status.setText(share.split('\n')[0]);
+        }
+      };
+      add(button(this, W / 2 - 135, top + 200, 250, 96, t.share, async () => {
+        const nav = navigator as Navigator & { share?: (d: { text: string }) => Promise<void> };
+        if (nav.share) {
+          try {
+            await nav.share({ text: share });
+            return;
+          } catch {
+            /* fall back to copying */
+          }
+        }
+        await copy();
+      }));
+      add(button(this, W / 2 + 135, top + 200, 250, 96, t.copy, copy, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
+      add(button(this, W / 2, top + 316, 520, 80, t.home, toMenu, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
+    } else if (won) {
       const secs = Math.round((this.game2.tick * TICK_MS.normal) / 1000);
       add(text(this, W / 2, top + 52, t.won, 52, THEME.accentHex, '800'));
       add(text(this, W / 2, top + 100, `${t.wonSub} · ${this.game2.deploys} pichkaris · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 24, THEME.softHex, '600'));
@@ -715,7 +766,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       tg.fillStyle(0xfff6c8, 1).fillRoundedRect(80, top + 170, 560, 64, 20);
       add(tg);
       add(text(this, W / 2, top + 202, t.c10, 24, THEME.inkHex, '700'));
-      add(button(this, W / 2, top + 320, 520, 96, t.retry, () => this.scene.restart({ index: this.levelIndex })));
+      add(button(this, W / 2, top + 320, 520, 96, t.retry, () => this.restartSame()));
       add(button(this, W / 2, top + 440, 520, 88, t.menu, toMenu, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
     }
     const c = this.add.container(0, 0, items).setDepth(30);

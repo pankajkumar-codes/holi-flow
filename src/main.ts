@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ChapterScene, MenuScene } from './game/MenuScene';
+import { AlbumScene } from './game/AlbumScene';
 import { PlayScene } from './game/PlayScene';
 import { H, THEME, W } from './game/theme';
 
@@ -12,7 +13,7 @@ const start = () => {
     backgroundColor: THEME.bgHex,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     render: { antialias: true, roundPixels: false },
-    scene: [MenuScene, ChapterScene, PlayScene],
+    scene: [MenuScene, ChapterScene, AlbumScene, PlayScene],
   });
   // Handle for automated browser tests.
   (window as unknown as { __holi: Phaser.Game }).__holi = game;
