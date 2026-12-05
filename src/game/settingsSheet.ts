@@ -4,6 +4,8 @@ import { load, resetTutorial, save, wipeAll, type Speed } from './storage';
 import * as sfx from './audio';
 import { H, THEME, W, button, text } from './theme';
 import { deleteMyData } from './api';
+import { account, signInAvailable, signOut } from './account';
+import { openSignup } from './signupSheet';
 
 /** Bottom sheet with every setting. Calls onClose(changed) when dismissed. */
 export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutorial: boolean; redraw: boolean; wiped: boolean }) => void): void {
@@ -15,7 +17,8 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
   let redraw = false;
   let wiped = false;
   const scrim = scene.add.rectangle(W / 2, H / 2, W, H, THEME.scrim, 0.55).setInteractive().setDepth(60);
-  const sheetTop = 250;
+  const withAccount = signInAvailable();
+  const sheetTop = withAccount ? 150 : 250;
   const sheet = scene.add.graphics().setDepth(61);
   sheet.fillStyle(0xffffff, 1).fillRoundedRect(0, sheetTop, W, H - sheetTop + 40, 40);
   items.push(scrim, sheet);
@@ -104,6 +107,23 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
     redraw = true;
     save();
   });
+  if (withAccount) {
+    y += 104;
+    const acc = account();
+    if (acc) {
+      const who = text(scene, 60, y, t.signedInAs.replace('{e}', !acc.email ? '✓' : acc.email.length > 24 ? acc.email.slice(0, 22) + '…' : acc.email), 24, THEME.inkHex, '600').setOrigin(0, 0.5).setDepth(62);
+      const out = button(scene, W - 40 - 110, y, 220, 72, t.signOut, async () => {
+        await signOut();
+        close();
+      }, { fill: THEME.cardSunk, color: THEME.inkHex, size: 24 });
+      out.setDepth(62);
+      items.push(who, out);
+    } else {
+      const sign = button(scene, W / 2, y, 640, 80, t.signIn, () => openSignup(scene, null, (ok) => ok && close()), { fill: THEME.cardSunk, color: THEME.brandDarkHex, size: 26 });
+      sign.setDepth(62);
+      items.push(sign);
+    }
+  }
   y += 116;
   const how = button(scene, W / 2 - 135, y, 250, 80, t.howToPlay, () => {
     resetTutorial();
@@ -118,18 +138,21 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
   items.push(how, priv);
   // Delete needs a second tap to confirm (no browser dialogs).
   let armed = false;
-  const del = text(scene, W / 2, y + 74, t.deleteData, 24, '#b90d1b', '700').setDepth(64).setInteractive({ useHandCursor: true });
+  const signedIn = account();
+  const delLabel = signedIn ? t.deleteAccount : t.deleteData;
+  const del = text(scene, W / 2, y + 74, delLabel, 24, '#b90d1b', '700').setDepth(64).setInteractive({ useHandCursor: true });
   del.setPadding(80, 30, 80, 30);
   del.on('pointerdown', async () => {
     if (!armed) {
       armed = true;
-      del.setText(`${t.deleteData}? ✓`);
+      del.setText(`${delLabel}? ✓`);
       return;
     }
-    await deleteMyData();
+    del.disableInteractive();
+    await deleteMyData(signedIn?.token);
     wipeAll();
     wiped = true;
-    del.setText(t.deleted).disableInteractive();
+    del.setText(signedIn ? t.accountDeleted : t.deleted);
     scene.time.delayedCall(1200, () => close());
   });
   items.push(del);

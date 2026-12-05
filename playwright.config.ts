@@ -8,7 +8,15 @@ export default defineConfig({
     // Use a locally installed Chrome when present (CHROME_PATH), else Playwright's own Chromium.
     launchOptions: process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {},
   },
-  webServer: { command: 'npm run build && npx vite preview --port 4173 --strictPort', port: 4173, reuseExistingServer: true, timeout: 120_000 },
+  // Separate output folder: this build points at a fake backend and Google client id
+  // (both mocked in the tests), so it must never be the one that gets published.
+  webServer: {
+    command: 'npx tsc --noEmit && npx vite build --outDir dist-e2e && npx vite preview --outDir dist-e2e --port 4173 --strictPort',
+    port: 4173,
+    reuseExistingServer: true,
+    timeout: 120_000,
+    env: { VITE_API_URL: 'https://api.holi.test', VITE_GOOGLE_CLIENT_ID: 'test-client' },
+  },
   projects: [
     { name: 'phone', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, browserName: 'chromium' } },
     { name: 'desktop', use: { viewport: { width: 1366, height: 768 }, browserName: 'chromium' } },

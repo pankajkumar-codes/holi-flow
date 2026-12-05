@@ -22,12 +22,24 @@ export function deviceId(): string {
 
 export const online = () => !!BASE;
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T | null> {
+/** Use the account's device id after signing in, so scores follow the account. */
+export function setDeviceId(id: string): void {
+  try {
+    localStorage.setItem(KEY, id);
+  } catch {
+    /* storage blocked */
+  }
+}
+
+export async function call<T>(method: string, path: string, body?: unknown, token?: string): Promise<T | null> {
   if (!BASE) return null;
   try {
+    const headers: Record<string, string> = {};
+    if (body) headers['content-type'] = 'application/json';
+    if (token) headers.authorization = `Bearer ${token}`;
     const r = await fetch(BASE + path, {
       method,
-      headers: body ? { 'content-type': 'application/json' } : undefined,
+      headers,
       body: body ? JSON.stringify(body) : undefined,
     });
     if (!r.ok) return null;
@@ -41,6 +53,7 @@ export function submitDaily(day: number, moves: Move[], nickname?: string) {
   return call<{ ticks: number; rank: number }>('POST', `/api/daily/${day}/result`, { deviceId: deviceId(), nickname, moves });
 }
 
-export function deleteMyData() {
-  return call<{ deleted: boolean }>('DELETE', '/api/me', { deviceId: deviceId() });
+/** Deletes this device's rows, and the whole account when a session token is given. */
+export function deleteMyData(token?: string) {
+  return call<{ deleted: boolean }>('DELETE', '/api/me', { deviceId: deviceId() }, token);
 }

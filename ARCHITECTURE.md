@@ -24,3 +24,6 @@ Depth-first search over deploy choices (deploy lane k now, or wait until a pichk
 - D-004 Mixed colours ship as one two-colour ("jodi") pichkari. Side-by-side mixing is still in the engine (`mixes`) but unused: with exact shot counts it made levels near-unwinnable for players.
 - D-005 Backend: Cloudflare Worker + D1 (`worker/`). The server replays submitted moves with the same engine and stores the ticks it computes. Anonymous device id, optional nickname, rate limits, delete-my-data endpoint.
 - D-006 Analytics through `src/game/telemetry.ts` (PostHog, no IP, no cookies), off unless a key is set at build time. Portal/ads through `src/platform/`.
+
+### D-007 Optional sign-in, never required (owner decision, 2026-12-05)
+After the 5th finished picture (and once more after the 20th) a sheet offers Google sign-in to keep progress across devices; "Maybe later" always works. Forced sign-up was rejected: web portals refuse games that gate play, and the spec's leaderboards need no account. Accounts live in D1 (`accounts`, `sessions`; tokens stored hashed). `DELETE /api/me` with the session token removes the account, its sessions and every row of its device. Analytics use a separate random id that is never linked to an account, so there is nothing to delete there.

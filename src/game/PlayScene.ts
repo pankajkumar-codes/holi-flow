@@ -7,6 +7,7 @@ import { MASTER_PALETTE } from '../core/palette';
 import { spotAt } from '../core/track';
 import { LEVELS, levelName } from './levels';
 import { STRINGS, type Strings } from './strings';
+import { openSignup, shouldAskSignup } from './signupSheet';
 import { load, markCompleted, markDaily, tipSeen, markTip, type Speed } from './storage';
 import { dailyLevel, liveStreak, shareText } from '../core/daily';
 import * as sfx from './audio';
@@ -793,8 +794,14 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       add(text(this, W / 2, top + 52, t.won, 52, THEME.accentHex, '800'));
       add(text(this, W / 2, top + 100, `${t.wonSub} · ${this.game2.deploys} ${t.pichkaris} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 24, THEME.softHex, '600'));
       const hasNext = this.levelIndex + 1 < LEVELS.length;
-      add(button(this, W / 2, top + 200, 520, 96, hasNext ? t.next : t.menu, () => (hasNext ? this.scene.restart({ index: this.levelIndex + 1 }) : toMenu())));
-      add(button(this, W / 2, top + 316, 520, 80, t.menu, toMenu, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
+      // Optional sign-up ask after the 5th (and 20th) picture, before moving on.
+      const thenGo = (go: () => void) => () => {
+        const ask = shouldAskSignup();
+        if (ask) openSignup(this, ask, go);
+        else go();
+      };
+      add(button(this, W / 2, top + 200, 520, 96, hasNext ? t.next : t.menu, thenGo(() => (hasNext ? this.scene.restart({ index: this.levelIndex + 1 }) : toMenu()))));
+      add(button(this, W / 2, top + 316, 520, 80, t.menu, thenGo(toMenu), { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
     } else {
       add(text(this, W / 2, top + 70, t.lost, 52, THEME.inkHex, '800'));
       add(text(this, W / 2, top + 126, t.lostSub, 26, THEME.softHex, '600').setWordWrapWidth(600));

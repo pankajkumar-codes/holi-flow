@@ -44,6 +44,12 @@ export function load(): SaveData {
   return cache;
 }
 
+/** Called after progress changes (account sync hooks in here). */
+let onProgress: (() => void) | null = null;
+export function setProgressListener(fn: (() => void) | null): void {
+  onProgress = fn;
+}
+
 export function save(): void {
   if (!cache) return;
   try {
@@ -58,6 +64,7 @@ export function markCompleted(levelId: string, ticks: number): void {
   const prev = d.completed[levelId];
   if (!prev || ticks < prev.bestTicks) d.completed[levelId] = { bestTicks: ticks, at: new Date().toISOString() };
   save();
+  onProgress?.();
 }
 
 export function tipSeen(id: string): boolean {
@@ -81,7 +88,7 @@ export function wipeAll(): void {
   cache = null;
   try {
     localStorage.removeItem(KEY);
-    localStorage.removeItem('holiflow.device');
+    for (const k of ['holiflow.device', 'holiflow.account', 'holiflow.aid']) localStorage.removeItem(k);
   } catch {
     /* storage blocked */
   }
@@ -94,5 +101,14 @@ export function markDaily(n: number, ticks: number): void {
   if (prev === undefined || ticks < prev) d.daily.results[n] = ticks;
   const next = recordDaily(d.daily, n);
   d.daily = { ...next, results: d.daily.results };
+  save();
+  onProgress?.();
+}
+
+/** Replace progress with the account's merged copy after signing in. */
+export function adoptProgress(p: { completed: SaveData['completed']; daily: SaveData['daily'] }): void {
+  const d = load();
+  d.completed = p.completed;
+  d.daily = { ...d.daily, ...p.daily };
   save();
 }

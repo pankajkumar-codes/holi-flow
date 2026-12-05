@@ -3,8 +3,10 @@ import { ChapterScene, MenuScene } from './game/MenuScene';
 import { AlbumScene } from './game/AlbumScene';
 import { PlayScene } from './game/PlayScene';
 import { H, THEME, W } from './game/theme';
+import { startSync } from './game/account';
 
 const start = () => {
+  startSync();
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'app',
