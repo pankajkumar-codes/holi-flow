@@ -1,0 +1,122 @@
+import Phaser from 'phaser';
+import { STRINGS } from './strings';
+import { load, resetTutorial, save, type Speed } from './storage';
+import * as sfx from './audio';
+import { H, THEME, W, button, text } from './theme';
+
+/** Bottom sheet with every setting. Calls onClose(changed) when dismissed. */
+export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutorial: boolean }) => void): void {
+  const st = load().settings;
+  const t = STRINGS[st.lang];
+  const items: Phaser.GameObjects.GameObject[] = [];
+  let replayTutorial = false;
+  const scrim = scene.add.rectangle(W / 2, H / 2, W, H, THEME.scrim, 0.55).setInteractive().setDepth(60);
+  const sheetTop = 300;
+  const sheet = scene.add.graphics().setDepth(61);
+  sheet.fillStyle(0xffffff, 1).fillRoundedRect(0, sheetTop, W, H - sheetTop + 40, 40);
+  items.push(scrim, sheet);
+  items.push(text(scene, W / 2, sheetTop + 60, t.settings, 40, THEME.inkHex, '700').setDepth(62));
+
+  const row = (y: number, label: string) => items.push(text(scene, 60, y, label, 30, THEME.inkHex, '600').setOrigin(0, 0.5).setDepth(62));
+
+  const segmented = (y: number, options: { label: string; value: string }[], current: string, onPick: (v: string) => void) => {
+    const w = 380;
+    const x0 = W - 40 - w;
+    const segW = w / options.length;
+    const g = scene.add.graphics().setDepth(62);
+    const labels = options.map((o, i) => text(scene, x0 + segW * i + segW / 2, y, o.label, 24, THEME.inkHex, '700').setDepth(63));
+    const draw = (val: string) => {
+      g.clear();
+      g.fillStyle(THEME.cardSunk, 1).fillRoundedRect(x0, y - 36, w, 72, 36);
+      options.forEach((o, i) => {
+        if (o.value !== val) return;
+        g.fillStyle(0xffffff, 1).fillRoundedRect(x0 + segW * i + 4, y - 32, segW - 8, 64, 32);
+        g.lineStyle(3, THEME.accent, 1).strokeRoundedRect(x0 + segW * i + 4, y - 32, segW - 8, 64, 32);
+      });
+      labels.forEach((l, i) => l.setColor(options[i].value === val ? THEME.brandDarkHex : THEME.inkHex));
+    };
+    draw(current);
+    options.forEach((o, i) => {
+      const z = scene.add.zone(x0 + segW * i + segW / 2, y, segW, 88).setInteractive({ useHandCursor: true }).setDepth(64);
+      z.on('pointerdown', () => {
+        onPick(o.value);
+        draw(o.value);
+      });
+      items.push(z);
+    });
+    items.push(g, ...labels);
+  };
+
+  const toggle = (y: number, value: boolean, onFlip: (v: boolean) => void) => {
+    const g = scene.add.graphics().setDepth(62);
+    let v = value;
+    const draw = () => {
+      g.clear();
+      g.fillStyle(v ? THEME.accent : THEME.trackEdge, 1).fillRoundedRect(W - 40 - 96, y - 28, 96, 56, 28);
+      g.fillStyle(0xffffff, 1).fillCircle(v ? W - 40 - 28 : W - 40 - 68, y, 24);
+    };
+    draw();
+    const z = scene.add.zone(W - 40 - 48, y, 140, 88).setInteractive({ useHandCursor: true }).setDepth(64);
+    z.on('pointerdown', () => {
+      v = !v;
+      onFlip(v);
+      draw();
+    });
+    items.push(g, z);
+  };
+
+  let y = sheetTop + 160;
+  row(y, t.speed.normal === 'Normal' ? 'Speed' : 'गति');
+  segmented(y, (['slow', 'normal', 'fast'] as Speed[]).map((v) => ({ label: t.speed[v], value: v })), st.speed, (v) => {
+    st.speed = v as Speed;
+    save();
+  });
+  y += 110;
+  row(y, t.sound);
+  toggle(y, st.sound, (v) => {
+    st.sound = v;
+    sfx.setSoundEnabled(v);
+    save();
+  });
+  y += 110;
+  row(y, t.colourblind);
+  toggle(y, st.symbols, (v) => {
+    st.symbols = v;
+    save();
+  });
+  y += 110;
+  row(y, t.relax);
+  items.push(text(scene, 60, y + 34, t.relaxSub, 22, THEME.softHex, '600').setOrigin(0, 0.5).setDepth(62));
+  toggle(y, st.relax, (v) => {
+    st.relax = v;
+    save();
+  });
+  y += 120;
+  row(y, 'Language / भाषा');
+  segmented(y, [{ label: 'English', value: 'en' }, { label: 'हिंदी', value: 'hi' }], st.lang, (v) => {
+    st.lang = v as 'en' | 'hi';
+    save();
+  });
+  y += 120;
+  const how = button(scene, W / 2, y, 520, 88, t.howToPlay, () => {
+    resetTutorial();
+    replayTutorial = true;
+    close();
+  }, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 });
+  how.setDepth(62);
+  items.push(how);
+  const done = button(scene, W / 2, y + 120, 520, 96, t.done, () => close());
+  done.setDepth(62);
+  items.push(done);
+
+  const all = scene.add.container(0, 0, items).setDepth(60);
+  all.y = H;
+  scene.tweens.add({ targets: all, y: 0, duration: 240, ease: 'Cubic.Out' });
+  scrim.on('pointerdown', () => close());
+  let closed = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    scene.tweens.add({ targets: all, y: H, duration: 200, ease: 'Cubic.In', onComplete: () => { all.destroy(); onClose({ replayTutorial }); } });
+  }
+}

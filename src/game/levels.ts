@@ -2,3 +2,20 @@ import type { LevelData } from '../core/types';
 import data from '../levels/levels.json';
 
 export const LEVELS = data as LevelData[];
+
+const HI_WORDS: Record<string, string> = {
+  Rangoli: 'रंगोली', Mandala: 'मंडल', Pookalam: 'पूकलम', 'Blue pottery': 'नीली पॉटरी',
+  Laddoo: 'लड्डू', 'Besan laddoo': 'बेसन लड्डू', Patang: 'पतंग', 'Cutting chai': 'कटिंग चाय', Aam: 'आम',
+  Diya: 'दीया', Kamal: 'कमल', 'Mor pankh': 'मोर पंख', Rocket: 'रॉकेट', Billi: 'बिल्ली',
+  'Auto-rickshaw': 'ऑटो-रिक्शा', Kettuvallam: 'केट्टुवल्लम', Haathi: 'हाथी', Lighthouse: 'लाइटहाउस',
+  Sushi: 'सुशी', 'Cricket bat': 'क्रिकेट बैट', Jharokha: 'झरोखा', 'Chaat cart': 'चाट का ठेला',
+  'Film reel': 'फ़िल्म रील', 'Mango tree': 'आम का पेड़',
+};
+
+/** Level name in the player's language. Pattern names end in a number ("Rangoli 4"). */
+export function levelName(level: LevelData, lang: 'en' | 'hi'): string {
+  if (lang === 'en') return level.name;
+  const m = level.name.match(/^(.*?)( \d+)?$/);
+  const base = m?.[1] ?? level.name;
+  return (HI_WORDS[base] ?? base) + (m?.[2] ?? '');
+}

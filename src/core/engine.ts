@@ -35,8 +35,12 @@ export class Game {
   private readonly sight: number[][];
   private readonly mixes: MixRule[];
 
-  constructor(level: LevelData) {
+  /** Relax mode: room for every pichkari and no lose state. */
+  readonly relax: boolean;
+
+  constructor(level: LevelData, opts: { relax?: boolean } = {}) {
     validateLevelShape(level);
+    this.relax = !!opts.relax;
     this.level = level;
     this.width = level.width;
     this.height = level.height;
@@ -62,7 +66,7 @@ export class Game {
       lane >= 0 &&
       lane < this.lanes.length &&
       this.lanes[lane].length > 0 &&
-      this.track.length < this.level.slots &&
+      this.track.length < this.slots &&
       !this.track.some((s) => s.pos === 0)
     );
   }
@@ -73,7 +77,14 @@ export class Game {
     const shooter: Shooter = { uid: this.nextUid++, color: spec.color, shots: spec.shots, pos: 0 };
     this.track.push(shooter);
     this.deploys++;
+    // A new pichkari is a new chance to hit: the no-hit lap starts over (QA-1).
+    this.ticksSinceHit = 0;
     return [{ type: 'deploy', uid: shooter.uid, lane, color: spec.color, shots: spec.shots }];
+  }
+
+  /** Cells in the line of sight from a track position, nearest first. */
+  line(pos: number): readonly number[] {
+    return this.sight[pos];
   }
 
   /** First unpainted, unclouded-or-clouded cell in the line from this position, or -1. */
@@ -165,13 +176,19 @@ export class Game {
       this.status = 'won';
       events.push({ type: 'won' });
     } else if (
+      !this.relax &&
       this.ticksSinceHit >= P &&
-      (this.track.length >= this.level.slots || this.queued() === 0)
+      (this.track.length >= this.slots || this.queued() === 0)
     ) {
       this.status = 'lost';
       events.push({ type: 'lost' });
     }
     return events;
+  }
+
+  /** Pichkaris the track can hold at once. */
+  get slots(): number {
+    return this.relax ? 99 : this.level.slots;
   }
 
   /** Remaining queue size across all lanes. */

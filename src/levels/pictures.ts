@@ -16,7 +16,22 @@ export interface PictureSpec extends Picture {
 
 export const CHAPTER_1: PictureSpec[] = [
   {
-    id: 'c1-01', name: 'Laddoo', lanes: 2, slots: 3, minShots: 6, maxShots: 12, target: [0, 0.2],
+    // Tutorial level: one colour, one lane, so nothing can block and the track never fills.
+    id: 'c1-00', name: 'Laddoo', lanes: 1, slots: 3, minShots: 14, maxShots: 18, target: [0, 0.05],
+    rows: [
+      '..YYYY..',
+      '.YYYYYY.',
+      'YYYYYYYY',
+      'YYYYYYYY',
+      'YYYYYYYY',
+      'YYYYYYYY',
+      '.YYYYYY.',
+      '..YYYY..',
+    ],
+  },
+  {
+    // Teaches blocking: the saffron ring hides the yellow centre until it is painted.
+    id: 'c1-01', name: 'Besan laddoo', lanes: 2, slots: 3, minShots: 6, maxShots: 12, target: [0.05, 0.3],
     rows: [
       '..YYYY..',
       '.YYSSYY.',
@@ -107,24 +122,6 @@ export const CHAPTER_1: PictureSpec[] = [
       '.GGGGGGGGGGGGG.',
       '..GGIIIIIIIGG..',
       '....IIIIIII....',
-    ],
-  },
-  {
-    id: 'c1-07', name: 'Kulfi', lanes: 3, slots: 3, minShots: 6, maxShots: 12, target: [0.2, 0.65],
-    rows: [
-      '....PPPP....',
-      '...PPPPPP...',
-      '..PPPMPPPP..',
-      '..PPPPPPMP..',
-      '..PMPPPPPP..',
-      '..SSSSSSSS..',
-      '..SYSSYSSS..',
-      '..SSSSSSYS..',
-      '..SSYSSSSS..',
-      '...SSSSSS...',
-      '.....KK.....',
-      '.....KK.....',
-      '.....KK.....',
     ],
   },
   {

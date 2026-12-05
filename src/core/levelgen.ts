@@ -136,8 +136,9 @@ export function pickClouds(pixels: ColorId[], width: number, share: number, seed
 
 export function buildLevel(
   pic: Picture,
-  opts: QueueOptions & { slots: number; clouds?: number },
+  opts: QueueOptions & { slots: number; clouds?: number; mixMode?: 'jodi' | 'adjacent' },
 ): LevelData {
+  // In jodi mode the parent colours stay in the palette only so cards can draw them.
   const d = decodePicture(pic);
   const level: LevelData = {
     id: pic.id,
@@ -149,7 +150,10 @@ export function buildLevel(
     slots: opts.slots,
     lanes: [],
   };
-  if (d.mixes.length) level.mixes = d.mixes;
+  if (d.mixes.length) {
+    if (opts.mixMode === 'adjacent') level.mixes = d.mixes;
+    else level.jodi = d.mixes;
+  }
   const clouds = pickClouds(d.pixels, d.width, opts.clouds ?? 0, opts.seed);
   if (clouds.length) level.clouds = clouds;
   level.lanes = generateQueue(level, opts);

@@ -1,0 +1,63 @@
+import Phaser from 'phaser';
+import { THEME, hexToInt } from './theme';
+
+export function darken(color: number, amount: number): number {
+  const c = Phaser.Display.Color.IntegerToColor(color);
+  return Phaser.Display.Color.GetColor(c.red * (1 - amount), c.green * (1 - amount), c.blue * (1 - amount));
+}
+
+const BRASS = 0xc9a227;
+const BRASS_DARK = 0xa8861c;
+
+/**
+ * A pichkari (water gun) facing right, centred at (x, y), 100 x 60 at scale 1
+ * (geometry from team/design/mocks.html): plunger handle, pill reservoir, brass nozzle.
+ * `pair` draws the reservoir in two halves for a jodi (two-colour) pichkari.
+ */
+export function drawPichkari(g: Phaser.GameObjects.Graphics, x: number, y: number, scale: number, hex: string, pair?: [string, string]): void {
+  const s = scale;
+  const ox = x - 50 * s;
+  const oy = y - 30 * s;
+  const col = hexToInt(hex);
+  const d = darken(col, 0.22);
+  g.fillStyle(d, 1);
+  g.fillRoundedRect(ox, oy + 22 * s, 22 * s, 16 * s, 5 * s);
+  g.fillRoundedRect(ox - 6 * s, oy + 16 * s, 8 * s, 28 * s, 4 * s);
+  if (pair) {
+    g.fillStyle(hexToInt(pair[0]), 1).fillRoundedRect(ox + 18 * s, oy + 12 * s, 23 * s, 36 * s, { tl: 18 * s, bl: 18 * s, tr: 0, br: 0 });
+    g.fillStyle(hexToInt(pair[1]), 1).fillRoundedRect(ox + 41 * s, oy + 12 * s, 23 * s, 36 * s, { tl: 0, bl: 0, tr: 18 * s, br: 18 * s });
+  } else {
+    g.fillStyle(col, 1).fillRoundedRect(ox + 18 * s, oy + 12 * s, 46 * s, 36 * s, 18 * s);
+  }
+  g.lineStyle(Math.max(1.5, 3 * s), d, 1).strokeRoundedRect(ox + 18 * s, oy + 12 * s, 46 * s, 36 * s, 18 * s);
+  g.fillStyle(0xffffff, 0.5).fillRoundedRect(ox + 26 * s, oy + 18 * s, 22 * s, 7 * s, 3.5 * s);
+  g.fillStyle(BRASS, 1);
+  g.fillPoints([
+    new Phaser.Geom.Point(ox + 62 * s, oy + 24 * s),
+    new Phaser.Geom.Point(ox + 96 * s, oy + 27 * s),
+    new Phaser.Geom.Point(ox + 96 * s, oy + 33 * s),
+    new Phaser.Geom.Point(ox + 62 * s, oy + 36 * s),
+  ], true);
+  g.fillStyle(BRASS_DARK, 1).fillRoundedRect(ox + 94 * s, oy + 25 * s, 6 * s, 10 * s, 2 * s);
+}
+
+/** Where the symbol sits on a pichkari drawn at (x, y, scale). */
+export function pichkariSymbolAt(x: number, y: number, scale: number): { x: number; y: number; r: number } {
+  return { x: x - 9 * scale, y, r: 13 * scale };
+}
+
+/** Charcoal count badge. */
+export function badge(scene: Phaser.Scene, x: number, y: number, n: number, size: number): Phaser.GameObjects.Container {
+  const g = scene.add.graphics();
+  g.fillStyle(THEME.ink, 1).fillCircle(0, 0, size / 2);
+  g.lineStyle(3, 0xffffff, 1).strokeCircle(0, 0, size / 2);
+  const t = scene.add
+    .text(0, -1, `${n}`, { fontFamily: THEME.font, fontSize: `${Math.round(size * 0.55)}px`, color: '#ffffff', fontStyle: '800' })
+    .setOrigin(0.5)
+    .setName('n');
+  return scene.add.container(x, y, [g, t]);
+}
+
+export function setBadge(c: Phaser.GameObjects.Container, n: number): void {
+  (c.getByName('n') as Phaser.GameObjects.Text).setText(`${n}`);
+}

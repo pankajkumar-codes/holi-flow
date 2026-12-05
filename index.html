@@ -13,10 +13,13 @@
     <style>
       html, body { margin: 0; height: 100%; background: #fdf6ec; overflow: hidden; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
       #app { width: 100vw; height: 100dvh; }
+      #rotate { display: none; position: fixed; inset: 0; background: #fdf6ec; color: #33313b; font: 700 22px "Baloo 2", system-ui, sans-serif; align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 10; }
+      @media (orientation: landscape) and (pointer: coarse) and (max-height: 600px) { #rotate { display: flex; } }
     </style>
   </head>
   <body>
     <div id="app"></div>
+    <div id="rotate">Turn your phone upright to play<br />खेलने के लिए फ़ोन सीधा करें</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

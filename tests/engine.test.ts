@@ -83,6 +83,24 @@ describe('lose', () => {
   });
 });
 
+describe('lose timer (QA-1)', () => {
+  it('filling the last slot after a long idle does not lose straight away', () => {
+    // Green can't reach the centre until red paints the ring. It idles a long time with one
+    // slot free; then red fills the last slot and must get a full lap of its own.
+    const h = new Game(lvl({ width: 3, height: 3, slots: 2, pixels: [0, 0, 0, 0, 1, 0, 0, 0, 0], lanes: [[{ color: 1, shots: 1 }], [{ color: 0, shots: 8 }]] }));
+    h.deploy(0); // green can't reach the centre yet
+    for (let i = 0; i < 100; i++) h.step(); // long idle, one slot still free so no loss
+    expect(h.status).toBe('playing');
+    expect(h.ticksSinceHit).toBeGreaterThan(h.perimeter);
+    h.deploy(1); // fills the last slot
+    expect(h.ticksSinceHit).toBe(0);
+    h.step();
+    expect(h.status).toBe('playing');
+    for (let i = 0; i < 100 && h.status === 'playing'; i++) h.step();
+    expect(h.status).toBe('won');
+  });
+});
+
 describe('level validation', () => {
   it('rejects a queue whose shots do not match the picture', () => {
     expect(() => new Game(lvl({ width: 1, height: 1, pixels: [0], lanes: [[{ color: 0, shots: 2 }]] }))).toThrow(/needs 1 shots/);

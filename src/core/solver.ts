@@ -134,8 +134,13 @@ export interface Difficulty {
   score: number;
 }
 
-/** Estimate difficulty by playing many random-but-sensible games. */
-export function rateDifficulty(level: LevelData, runs = 200, seed = 1): Difficulty {
+/**
+ * Estimate difficulty with a noisy "sensible player": it usually sends the pichkari with the
+ * most exposed targets (counting a mixed colour when a partner just went out ahead of it),
+ * holds back when nothing useful can fire, and makes a random choice some of the time.
+ * The share of games it loses is the fail rate.
+ */
+export function rateDifficulty(level: LevelData, runs = 200, seed = 1, noise = 0.3): Difficulty {
   const rand = mulberry32(seed);
   let fails = 0;
   for (let r = 0; r < runs; r++) {
@@ -143,8 +148,24 @@ export function rateDifficulty(level: LevelData, runs = 200, seed = 1): Difficul
     let guard = 0;
     while (g.status === 'playing' && guard++ < 200_000) {
       const open = [...Array(g.lanes.length).keys()].filter((i) => g.canDeploy(i));
-      if (open.length > 0 && (g.track.length === 0 || rand() < 0.15)) {
-        g.deploy(open[Math.floor(rand() * open.length)]);
+      if (open.length > 0) {
+        const lead = g.track.find((t) => t.pos === 1);
+        const scored = open.map((i) => {
+          const color = g.lanes[i][0].color;
+          let n = 0;
+          const mixed = lead ? g.mixOf(color, lead.color) : -1;
+          for (let p = 0; p < g.perimeter; p++) {
+            const cell = g.frontCell(p);
+            if (cell < 0 || g.clouded[cell]) continue;
+            const want = level.pixels[cell];
+            if (want === color) n++;
+            else if (mixed >= 0 && want === mixed) n += 2;
+          }
+          return { i, n };
+        });
+        scored.sort((a, b) => b.n - a.n);
+        if (rand() < noise) g.deploy(open[Math.floor(rand() * open.length)]);
+        else if (scored[0].n > 0 || g.track.length === 0) g.deploy(scored[0].i);
       }
       if (g.queued() === 0 && g.track.length === 0) break;
       g.step();

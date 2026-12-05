@@ -26,6 +26,13 @@ export interface LevelData {
    * paint pixels of colour `result`, using one shot from each.
    */
   mixes?: MixRule[];
+  /**
+   * Jodi (pair) pichkaris: a mixed colour delivered as one two-tone pichkari. The engine
+   * treats `result` as an ordinary colour; this only tells the renderer to draw both parents.
+   */
+  jodi?: MixRule[];
+  /** Chapter index (0-based) for menus. */
+  chapter?: number;
   /** Gulaal clouds: these cells are hidden (and block the line) until a neighbour is painted. */
   clouds?: number[];
 }

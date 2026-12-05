@@ -5,7 +5,9 @@ export type Speed = 'slow' | 'normal' | 'fast';
 export interface SaveData {
   version: 1;
   completed: Record<string, { bestTicks: number; at: string }>;
-  settings: { sound: boolean; symbols: boolean; speed: Speed; lang: Lang };
+  /** Coach tips already shown, by id. */
+  tips: Record<string, true>;
+  settings: { sound: boolean; symbols: boolean; speed: Speed; lang: Lang; relax: boolean };
 }
 
 const KEY = 'holiflow.save.v1';
@@ -15,7 +17,8 @@ function defaults(): SaveData {
   return {
     version: 1,
     completed: {},
-    settings: { sound: true, symbols: false, speed: 'normal', lang: hindi ? 'hi' : 'en' },
+    tips: {},
+    settings: { sound: true, symbols: false, speed: 'normal', lang: hindi ? 'hi' : 'en', relax: false },
   };
 }
 
@@ -28,7 +31,7 @@ export function load(): SaveData {
     if (raw) {
       const d = JSON.parse(raw) as SaveData;
       const base = defaults();
-      cache = { ...base, ...d, settings: { ...base.settings, ...d.settings } };
+      cache = { ...base, ...d, tips: d.tips ?? {}, settings: { ...base.settings, ...d.settings } };
       return cache;
     }
   } catch {
@@ -51,5 +54,20 @@ export function markCompleted(levelId: string, ticks: number): void {
   const d = load();
   const prev = d.completed[levelId];
   if (!prev || ticks < prev.bestTicks) d.completed[levelId] = { bestTicks: ticks, at: new Date().toISOString() };
+  save();
+}
+
+export function tipSeen(id: string): boolean {
+  return !!load().tips[id];
+}
+
+export function markTip(id: string): void {
+  load().tips[id] = true;
+  save();
+}
+
+export function resetTutorial(): void {
+  const d = load();
+  for (const k of Object.keys(d.tips)) delete d.tips[k];
   save();
 }
