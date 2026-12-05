@@ -65,6 +65,24 @@ export function drawSymbol(
       g.lineTo(x + r * 0.6, y + r * 0.3);
       g.strokePath();
       break;
+    case 'hex': {
+      const pts: Phaser.Geom.Point[] = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        pts.push(new Phaser.Geom.Point(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6));
+      }
+      g.fillPoints(pts, true);
+      break;
+    }
+    case 'half':
+      g.slice(x, y, r * 0.6, Math.PI / 2, (3 * Math.PI) / 2, false);
+      g.fillPath();
+      g.strokeCircle(x, y, r * 0.6);
+      break;
+    case 'arrow':
+      g.fillTriangle(x, y - r * 0.7, x - r * 0.55, y, x + r * 0.55, y);
+      g.fillRect(x - r * 0.18, y, r * 0.36, r * 0.65);
+      break;
     case 'wave':
       g.beginPath();
       g.moveTo(x - r * 0.7, y);

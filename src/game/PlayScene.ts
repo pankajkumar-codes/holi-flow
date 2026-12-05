@@ -42,6 +42,7 @@ export class PlayScene extends Phaser.Scene {
   private emitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private hintText?: Phaser.GameObjects.Text;
   private autoplay: Move[] = [];
+  private cloudViews = new Map<number, Phaser.GameObjects.Container>();
 
   constructor() {
     super('play');
@@ -59,6 +60,7 @@ export class PlayScene extends Phaser.Scene {
     this.ended = false;
     this.hintText = undefined;
     this.autoplay = [];
+    this.cloudViews.clear();
   }
 
   /** Test hook: replay a solver move list in real time through the real UI path. */
@@ -142,6 +144,42 @@ export class PlayScene extends Phaser.Scene {
     });
     this.symbolLayer = this.add.graphics();
     this.drawSymbols();
+    this.drawClouds();
+    this.drawMixLegend();
+  }
+
+  private drawClouds(): void {
+    for (const cell of this.level.clouds ?? []) {
+      const r = this.cells[cell];
+      const g = this.add.graphics();
+      const cs = this.cs;
+      g.fillStyle(0xfff7fb, 0.97);
+      g.fillCircle(-cs * 0.18, cs * 0.05, cs * 0.36);
+      g.fillCircle(cs * 0.2, cs * 0.08, cs * 0.32);
+      g.fillCircle(0, -cs * 0.15, cs * 0.34);
+      g.fillStyle(0xf3c6dc, 0.55).fillCircle(cs * 0.1, cs * 0.18, cs * 0.12);
+      const c = this.add.container(r.x, r.y, [g]).setDepth(5);
+      this.cloudViews.set(cell, c);
+    }
+  }
+
+  private drawMixLegend(): void {
+    const mixes = this.level.mixes ?? [];
+    if (!mixes.length) return;
+    const g = this.add.graphics();
+    const y = 122;
+    const chip = 22;
+    const itemW = 150;
+    const x0 = W / 2 - ((mixes.length - 1) * itemW) / 2;
+    mixes.forEach((m, i) => {
+      const cx = x0 + i * itemW;
+      const cols = [m.a, m.b, m.result].map((c) => hexToInt(this.level.palette[c]));
+      g.fillStyle(cols[0], 1).fillRoundedRect(cx - 62, y - chip / 2, chip, chip, 6);
+      g.fillStyle(cols[1], 1).fillRoundedRect(cx - 20, y - chip / 2, chip, chip, 6);
+      g.fillStyle(cols[2], 1).fillRoundedRect(cx + 30, y - chip / 2, chip + 6, chip, 6);
+      text(this, cx - 30, y - 2, '+', 22, THEME.softHex, '700');
+      text(this, cx + 16, y - 2, '=', 22, THEME.softHex, '700');
+    });
   }
 
   private drawSymbols(): void {
@@ -382,6 +420,14 @@ export class PlayScene extends Phaser.Scene {
         case 'hit':
           this.splashTo(e.fromPos, e.y * this.level.width + e.x, e.color);
           break;
+        case 'cloud': {
+          const c = this.cloudViews.get(e.cell);
+          if (c) {
+            this.cloudViews.delete(e.cell);
+            this.tweens.add({ targets: c, scale: 1.6, alpha: 0, duration: 260, onComplete: () => c.destroy() });
+          }
+          break;
+        }
         case 'empty': {
           const v = this.shooters.get(e.uid);
           if (v) {

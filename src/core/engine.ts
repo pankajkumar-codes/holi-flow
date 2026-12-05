@@ -1,4 +1,4 @@
-import type { ColorId, GameEvent, GameStatus, LevelData, PichkariSpec, Shooter } from './types';
+import type { ColorId, GameEvent, GameStatus, LevelData, MixRule, PichkariSpec, Shooter } from './types';
 import { buildSightTable, perimeter } from './track';
 
 /**
@@ -8,13 +8,14 @@ import { buildSightTable, perimeter } from './track';
  * Rules:
  *  - deploy(lane) puts the front pichkari of a lane on track position 0, if a slot is free
  *    and position 0 is empty.
- *  - step() advances one tick: every pichkari on the track fires at the first unpainted
- *    cell in its line of sight if that cell is its colour (one shot, one pixel), then moves
- *    one position clockwise. Empty pichkaris leave the track.
- *  - Exposure rule: a pichkari can only hit the nearest unpainted cell in its line, so an
- *    unpainted cell of another colour blocks everything behind it.
- *  - Won when every pixel is painted. Lost when every slot is full and a whole lap passes
- *    with no hit (nothing can change after that).
+ *  - step() advances one tick: every pichkari on the track looks at the first unpainted
+ *    cell in its line of sight (exposure rule). If that cell is its colour it paints it
+ *    (one shot). If the cell is a mixed colour and a partner of the other mix colour sits
+ *    right beside it on the track, the pair paints it together (one shot each). Then all
+ *    pichkaris move one position clockwise. Empty pichkaris leave the track.
+ *  - Gulaal clouds hide a cell and block the line until a neighbouring cell is painted.
+ *  - Won when every pixel is painted. Lost when a whole lap passes with no hit and the
+ *    player cannot add anything (every slot full, or nothing left in the queue).
  */
 export class Game {
   readonly level: LevelData;
@@ -22,6 +23,7 @@ export class Game {
   readonly height: number;
   readonly perimeter: number;
   readonly painted: Uint8Array;
+  readonly clouded: Uint8Array;
   readonly lanes: PichkariSpec[][];
   track: Shooter[] = [];
   remaining: number;
@@ -31,6 +33,7 @@ export class Game {
   deploys = 0;
   private nextUid = 1;
   private readonly sight: number[][];
+  private readonly mixes: MixRule[];
 
   constructor(level: LevelData) {
     validateLevelShape(level);
@@ -39,7 +42,10 @@ export class Game {
     this.height = level.height;
     this.perimeter = perimeter(level.width, level.height);
     this.sight = buildSightTable(level.width, level.height);
+    this.mixes = level.mixes ?? [];
     this.painted = new Uint8Array(level.pixels.length);
+    this.clouded = new Uint8Array(level.pixels.length);
+    for (const c of level.clouds ?? []) this.clouded[c] = 1;
     this.remaining = 0;
     level.pixels.forEach((c, i) => {
       if (c < 0) this.painted[i] = 1;
@@ -70,53 +76,97 @@ export class Game {
     return [{ type: 'deploy', uid: shooter.uid, lane, color: spec.color, shots: spec.shots }];
   }
 
-  /** The cell a pichkari of this colour at this position would hit now, or -1. */
-  targetFor(pos: number, color: ColorId): number {
+  /** First unpainted, unclouded-or-clouded cell in the line from this position, or -1. */
+  frontCell(pos: number): number {
     for (const cell of this.sight[pos]) {
       if (this.painted[cell]) continue;
-      return this.level.pixels[cell] === color ? cell : -1;
+      return cell;
     }
+    return -1;
+  }
+
+  /** The cell a single pichkari of this colour at this position would hit now, or -1. */
+  targetFor(pos: number, color: ColorId): number {
+    const cell = this.frontCell(pos);
+    if (cell < 0 || this.clouded[cell]) return -1;
+    return this.level.pixels[cell] === color ? cell : -1;
+  }
+
+  /** Mixed colour made by these two colours, or -1. */
+  mixOf(a: ColorId, b: ColorId): ColorId {
+    for (const m of this.mixes) if ((m.a === a && m.b === b) || (m.a === b && m.b === a)) return m.result;
     return -1;
   }
 
   step(): GameEvent[] {
     if (this.status !== 'playing') return [];
     const events: GameEvent[] = [];
-    let hit = false;
+    const fired = new Set<number>();
+    const newlyPainted: number[] = [];
+    const P = this.perimeter;
     for (const s of this.track) {
-      const cell = this.targetFor(s.pos, s.color);
-      if (cell >= 0) {
-        this.painted[cell] = 1;
-        this.remaining--;
-        s.shots--;
-        hit = true;
-        events.push({
-          type: 'hit',
-          uid: s.uid,
-          x: cell % this.width,
-          y: Math.floor(cell / this.width),
-          color: s.color,
-          fromPos: s.pos,
-        });
+      if (fired.has(s.uid) || s.shots <= 0) continue;
+      const cell = this.frontCell(s.pos);
+      if (cell < 0 || this.clouded[cell]) continue;
+      const want = this.level.pixels[cell];
+      let partner: Shooter | undefined;
+      if (want !== s.color) {
+        if (!this.mixes.length) continue;
+        partner = this.track.find(
+          (o) =>
+            o !== s &&
+            !fired.has(o.uid) &&
+            o.shots > 0 &&
+            (o.pos === (s.pos + 1) % P || o.pos === (s.pos + P - 1) % P) &&
+            this.mixOf(s.color, o.color) === want,
+        );
+        if (!partner) continue;
+      }
+      this.painted[cell] = 1;
+      this.remaining--;
+      newlyPainted.push(cell);
+      s.shots--;
+      fired.add(s.uid);
+      if (partner) {
+        partner.shots--;
+        fired.add(partner.uid);
+      }
+      events.push({
+        type: 'hit',
+        uid: s.uid,
+        x: cell % this.width,
+        y: Math.floor(cell / this.width),
+        color: want,
+        fromPos: s.pos,
+        ...(partner ? { partner: partner.uid } : {}),
+      });
+    }
+    // Painting a cell blows away gulaal on its four neighbours.
+    for (const cell of newlyPainted) {
+      const x = cell % this.width;
+      const n = [x > 0 ? cell - 1 : -1, x < this.width - 1 ? cell + 1 : -1, cell - this.width, cell + this.width];
+      for (const c of n) {
+        if (c >= 0 && c < this.clouded.length && this.clouded[c]) {
+          this.clouded[c] = 0;
+          events.push({ type: 'cloud', cell: c });
+        }
       }
     }
-    for (const s of this.track) s.pos = (s.pos + 1) % this.perimeter;
-    const before = this.track.length;
+    for (const s of this.track) s.pos = (s.pos + 1) % P;
     this.track = this.track.filter((s) => {
       if (s.shots > 0) return true;
       events.push({ type: 'empty', uid: s.uid });
       return false;
     });
     this.tick++;
-    this.ticksSinceHit = hit ? 0 : this.ticksSinceHit + 1;
+    this.ticksSinceHit = fired.size ? 0 : this.ticksSinceHit + 1;
 
     if (this.remaining === 0) {
       this.status = 'won';
       events.push({ type: 'won' });
     } else if (
-      this.track.length >= this.level.slots &&
-      this.track.length === before &&
-      this.ticksSinceHit >= this.perimeter
+      this.ticksSinceHit >= P &&
+      (this.track.length >= this.level.slots || this.queued() === 0)
     ) {
       this.status = 'lost';
       events.push({ type: 'lost' });
@@ -129,17 +179,10 @@ export class Game {
     return this.lanes.reduce((n, l) => n + l.length, 0);
   }
 
-  /** Total pichkaris left that the player has not used: queue plus track. */
-  sparePichkaris(): number {
-    return this.queued();
-  }
-
   /** Compact key describing the full state, for the solver's memo table. */
   stateKey(): string {
     const lanes = this.lanes.map((l) => l.length).join(',');
-    const track = this.track
-      .map((s) => `${s.color}:${s.shots}@${s.pos}`)
-      .join(';');
+    const track = this.track.map((s) => `${s.color}:${s.shots}@${s.pos}`).join(';');
     let paint = '';
     for (let i = 0; i < this.painted.length; i += 8) {
       let b = 0;
@@ -153,10 +196,27 @@ export class Game {
     const g = Object.create(Game.prototype) as Game;
     Object.assign(g, this);
     (g as { painted: Uint8Array }).painted = new Uint8Array(this.painted);
+    (g as { clouded: Uint8Array }).clouded = new Uint8Array(this.clouded);
     (g as { lanes: PichkariSpec[][] }).lanes = this.lanes.map((l) => l.map((p) => ({ ...p })));
     g.track = this.track.map((s) => ({ ...s }));
     return g;
   }
+}
+
+/** Shots each queue colour must carry: its own pixels plus every mixed pixel it helps make. */
+export function requiredShots(level: LevelData): Map<ColorId, number> {
+  const need = new Map<ColorId, number>();
+  const add = (c: ColorId, n: number) => need.set(c, (need.get(c) ?? 0) + n);
+  const mixes = level.mixes ?? [];
+  for (const c of level.pixels) {
+    if (c < 0) continue;
+    const m = mixes.find((r) => r.result === c);
+    if (m) {
+      add(m.a, 1);
+      add(m.b, 1);
+    } else add(c, 1);
+  }
+  return need;
 }
 
 export function validateLevelShape(level: LevelData): void {
@@ -164,11 +224,14 @@ export function validateLevelShape(level: LevelData): void {
   if (!(width > 0 && height > 0)) throw new Error(`${level.id}: bad size`);
   if (pixels.length !== width * height) throw new Error(`${level.id}: pixels length ${pixels.length} != ${width * height}`);
   if (!(slots >= 1)) throw new Error(`${level.id}: slots must be >= 1`);
-  const need = new Map<number, number>();
-  for (const c of pixels) {
-    if (c < -1 || c >= palette.length) throw new Error(`${level.id}: colour ${c} not in palette`);
-    if (c >= 0) need.set(c, (need.get(c) ?? 0) + 1);
+  for (const c of pixels) if (c < -1 || c >= palette.length) throw new Error(`${level.id}: colour ${c} not in palette`);
+  for (const m of level.mixes ?? []) {
+    if (m.a === m.b || m.result === m.a || m.result === m.b) throw new Error(`${level.id}: bad mix rule`);
   }
+  for (const c of level.clouds ?? []) {
+    if (pixels[c] === undefined || pixels[c] < 0) throw new Error(`${level.id}: cloud on empty cell ${c}`);
+  }
+  const need = requiredShots(level);
   const have = new Map<number, number>();
   for (const lane of lanes) for (const p of lane) {
     if (p.shots <= 0) throw new Error(`${level.id}: pichkari with no shots`);

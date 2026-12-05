@@ -1,5 +1,6 @@
-import type { ColorId, LevelData, PichkariSpec } from './types';
-import { MASTER_PALETTE } from './palette';
+import type { ColorId, LevelData, MixRule, PichkariSpec } from './types';
+import { MASTER_PALETTE, MIX_RULES } from './palette';
+import { requiredShots } from './engine';
 import { mulberry32 } from './rng';
 
 export interface Picture {
@@ -15,6 +16,7 @@ export interface DecodedPicture {
   /** Palette keys in ColorId order. */
   keys: string[];
   pixels: ColorId[];
+  mixes: MixRule[];
 }
 
 export function decodePicture(pic: Picture): DecodedPicture {
@@ -22,6 +24,11 @@ export function decodePicture(pic: Picture): DecodedPicture {
   const height = pic.rows.length;
   const keys: string[] = [];
   const pixels: ColorId[] = [];
+  const idOf = (ch: string) => {
+    let id = keys.indexOf(ch);
+    if (id < 0) id = keys.push(ch) - 1;
+    return id;
+  };
   for (const row of pic.rows) {
     for (let x = 0; x < width; x++) {
       const ch = row[x] ?? '.';
@@ -30,12 +37,16 @@ export function decodePicture(pic: Picture): DecodedPicture {
         continue;
       }
       if (!MASTER_PALETTE[ch]) throw new Error(`${pic.id}: unknown colour '${ch}'`);
-      let id = keys.indexOf(ch);
-      if (id < 0) id = keys.push(ch) - 1;
-      pixels.push(id);
+      pixels.push(idOf(ch));
     }
   }
-  return { width, height, keys, pixels };
+  // Any mixed colour in the picture brings its two parent colours into the palette.
+  const mixes: MixRule[] = [];
+  for (const k of [...keys]) {
+    const parents = MIX_RULES[k];
+    if (parents) mixes.push({ a: idOf(parents[0]), b: idOf(parents[1]), result: keys.indexOf(k) });
+  }
+  return { width, height, keys, pixels, mixes };
 }
 
 export interface QueueOptions {
@@ -46,14 +57,13 @@ export interface QueueOptions {
 }
 
 /**
- * Build a pichkari queue whose shots match the picture's pixel counts exactly, split into
- * pichkaris of minShots..maxShots and dealt into lanes in a seeded random order.
+ * Build a pichkari queue whose shots match the picture exactly (including the shots each
+ * parent colour spends on mixed pixels), split into pichkaris of minShots..maxShots and
+ * dealt into lanes in a seeded random order.
  */
-export function generateQueue(pixels: ColorId[], opts: QueueOptions): PichkariSpec[][] {
+export function generateQueue(level: Pick<LevelData, 'pixels' | 'mixes'>, opts: QueueOptions): PichkariSpec[][] {
   const rand = mulberry32(opts.seed);
-  const counts = new Map<ColorId, number>();
-  for (const c of pixels) if (c >= 0) counts.set(c, (counts.get(c) ?? 0) + 1);
-
+  const counts = requiredShots(level as LevelData);
   const all: PichkariSpec[] = [];
   for (const [color, total] of [...counts].sort((a, b) => a[0] - b[0])) {
     let left = total;
@@ -74,12 +84,62 @@ export function generateQueue(pixels: ColorId[], opts: QueueOptions): PichkariSp
   return lanes.filter((l) => l.length > 0);
 }
 
+/** Pick cloud cells: share of the picture's pixels, each with at least one painted-able neighbour. */
+export function pickClouds(pixels: ColorId[], width: number, share: number, seed: number): number[] {
+  if (share <= 0) return [];
+  const rand = mulberry32(seed ^ 0x9e3779b9);
+  const height = pixels.length / width;
+  const filled = pixels.map((c, i) => (c >= 0 ? i : -1)).filter((i) => i >= 0);
+  const want = Math.round(filled.length * share);
+  const chosen = new Set<number>();
+  // Clouds come in small puffs: pick a centre, cover it and some neighbours.
+  let guard = 0;
+  while (chosen.size < want && guard++ < 5000) {
+    const c = filled[Math.floor(rand() * filled.length)];
+    const x = c % width;
+    const y = Math.floor(c / width);
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < width && ny < height && pixels[ny * width + nx] >= 0 && chosen.size < want) chosen.add(ny * width + nx);
+    }
+  }
+  // Every cloud must border a non-cloud pixel somewhere in its puff, or it can never clear.
+  const ok = (i: number, set: Set<number>) => {
+    const x = i % width;
+    const n = [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width];
+    return n.some((j) => j >= 0 && j < pixels.length && pixels[j] >= 0 && !set.has(j));
+  };
+  let changed = true;
+  while (changed) {
+    changed = false;
+    const reachable = new Set<number>();
+    const frontier = [...chosen].filter((i) => ok(i, chosen));
+    frontier.forEach((i) => reachable.add(i));
+    while (frontier.length) {
+      const i = frontier.pop()!;
+      const x = i % width;
+      for (const j of [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) {
+        if (chosen.has(j) && !reachable.has(j)) {
+          reachable.add(j);
+          frontier.push(j);
+        }
+      }
+    }
+    for (const i of [...chosen]) if (!reachable.has(i)) {
+      chosen.delete(i);
+      changed = true;
+    }
+  }
+  return [...chosen].sort((a, b) => a - b);
+}
+
 export function buildLevel(
   pic: Picture,
-  opts: QueueOptions & { slots: number },
+  opts: QueueOptions & { slots: number; clouds?: number },
 ): LevelData {
   const d = decodePicture(pic);
-  return {
+  const level: LevelData = {
     id: pic.id,
     name: pic.name,
     width: d.width,
@@ -87,8 +147,13 @@ export function buildLevel(
     palette: d.keys.map((k) => MASTER_PALETTE[k].hex),
     pixels: d.pixels,
     slots: opts.slots,
-    lanes: generateQueue(d.pixels, opts),
+    lanes: [],
   };
+  if (d.mixes.length) level.mixes = d.mixes;
+  const clouds = pickClouds(d.pixels, d.width, opts.clouds ?? 0, opts.seed);
+  if (clouds.length) level.clouds = clouds;
+  level.lanes = generateQueue(level, opts);
+  return level;
 }
 
 /** Palette keys for a built level, so the renderer can look up symbols and names. */

@@ -21,6 +21,19 @@ export interface LevelData {
   slots: number;
   /** Queue lanes under the board. The player may tap the front of any lane. */
   lanes: PichkariSpec[][];
+  /**
+   * Colour mixing: two pichkaris side by side on the track (colours a and b) together
+   * paint pixels of colour `result`, using one shot from each.
+   */
+  mixes?: MixRule[];
+  /** Gulaal clouds: these cells are hidden (and block the line) until a neighbour is painted. */
+  clouds?: number[];
+}
+
+export interface MixRule {
+  a: ColorId;
+  b: ColorId;
+  result: ColorId;
 }
 
 export interface Shooter {
@@ -35,7 +48,8 @@ export type GameStatus = 'playing' | 'won' | 'lost';
 
 export type GameEvent =
   | { type: 'deploy'; uid: number; lane: number; color: ColorId; shots: number }
-  | { type: 'hit'; uid: number; x: number; y: number; color: ColorId; fromPos: number }
+  | { type: 'hit'; uid: number; x: number; y: number; color: ColorId; fromPos: number; partner?: number }
+  | { type: 'cloud'; cell: number }
   | { type: 'empty'; uid: number }
   | { type: 'won' }
   | { type: 'lost' };

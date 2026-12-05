@@ -5,7 +5,7 @@
 export interface PaletteColor {
   key: string;
   hex: string;
-  symbol: 'dot' | 'ring' | 'cross' | 'triangle' | 'square' | 'diamond' | 'star' | 'bar' | 'slash' | 'plus' | 'chevron' | 'wave';
+  symbol: 'dot' | 'ring' | 'cross' | 'triangle' | 'square' | 'diamond' | 'star' | 'bar' | 'slash' | 'plus' | 'chevron' | 'wave' | 'hex' | 'half' | 'arrow';
   name: { en: string; hi: string };
 }
 
@@ -22,4 +22,15 @@ export const MASTER_PALETTE: Record<string, PaletteColor> = {
   D: { key: 'D', hex: '#33313b', symbol: 'plus', name: { en: 'Charcoal', hi: 'काला' } },
   F: { key: 'F', hex: '#f2dcb3', symbol: 'chevron', name: { en: 'Cream', hi: 'मलाई' } },
   W: { key: 'W', hex: '#cfd9e6', symbol: 'slash', name: { en: 'Silver', hi: 'चाँदी' } },
+  // Mixed colours: never in the queue, only made by two pichkaris side by side.
+  O: { key: 'O', hex: '#f26b1d', symbol: 'hex', name: { en: 'Orange', hi: 'नारंगी' } },
+  V: { key: 'V', hex: '#8e44ad', symbol: 'half', name: { en: 'Violet', hi: 'बैंगनी' } },
+  L: { key: 'L', hex: '#9ccc3c', symbol: 'arrow', name: { en: 'Lime', hi: 'धानी' } },
+};
+
+/** Which two queue colours make each mixed colour. */
+export const MIX_RULES: Record<string, [string, string]> = {
+  O: ['R', 'Y'],
+  V: ['M', 'B'],
+  L: ['B', 'Y'],
 };
