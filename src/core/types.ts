@@ -1,0 +1,41 @@
+/** Pure game types. No rendering code may live in src/core. */
+
+/** Index into a level's palette. -1 means "no pixel here" (transparent, nothing to paint). */
+export type ColorId = number;
+
+export interface PichkariSpec {
+  color: ColorId;
+  shots: number;
+}
+
+export interface LevelData {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  /** Hex colours, e.g. "#e91e63". Index = ColorId. */
+  palette: string[];
+  /** Row-major, length width*height. -1 = empty cell. */
+  pixels: ColorId[];
+  /** Max pichkaris on the parikrama at once. */
+  slots: number;
+  /** Queue lanes under the board. The player may tap the front of any lane. */
+  lanes: PichkariSpec[][];
+}
+
+export interface Shooter {
+  uid: number;
+  color: ColorId;
+  shots: number;
+  /** Position on the loop track, 0..perimeter-1, clockwise from the top-left. */
+  pos: number;
+}
+
+export type GameStatus = 'playing' | 'won' | 'lost';
+
+export type GameEvent =
+  | { type: 'deploy'; uid: number; lane: number; color: ColorId; shots: number }
+  | { type: 'hit'; uid: number; x: number; y: number; color: ColorId; fromPos: number }
+  | { type: 'empty'; uid: number }
+  | { type: 'won' }
+  | { type: 'lost' };

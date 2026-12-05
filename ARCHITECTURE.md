@@ -1,0 +1,23 @@
+# Architecture
+
+## Rules (src/core/engine.ts)
+
+- The picture is a W x H grid; `-1` cells are empty. The loop track has `2W + 2H` positions, clockwise from the top-left; each position looks straight into one row or column.
+- `deploy(lane)` puts the front pichkari of a lane on position 0 if a slot is free and position 0 is empty.
+- Each tick, every pichkari on the track fires at the **first unpainted cell in its line of sight** if that cell is its colour (exposure rule), then moves one step. Empty pichkaris leave.
+- Win: every pixel painted. Lose: all slots full and a full lap passes with no hit. With the queue empty and exact shot counts, the game cannot get stuck, so this is the only lose state.
+- Shots in the queue always equal the pixel counts exactly (validated on load).
+
+## Levels
+
+`scripts/build-levels.ts` turns ASCII pictures into levels: it generates a queue with a seeded RNG, keeps only seeds the solver can win, and picks the one whose random-player fail rate lands in that level's target band. The unit tests re-prove every shipped level.
+
+## Solver (src/core/solver.ts)
+
+Depth-first search over deploy choices (deploy lane k now, or wait until a pichkari leaves), with a visited-state table. Returns a move list that `replay()` verifies. `rateDifficulty()` plays random games to estimate the fail rate.
+
+## Decisions
+
+- D-001 Phaser 3.90 (latest 3.x, pinned) rather than Phaser 4, for its stable, well-known API. Logical canvas 720x1280 portrait, FIT scaling.
+- D-002 Sounds are synthesised with Web Audio at runtime: original by construction, zero download.
+- D-003 Save data in localStorage for now; IndexedDB comes with the album in step 2.

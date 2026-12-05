@@ -1,0 +1,48 @@
+/** All UI text. Add a language by adding a key with the same fields. */
+export const STRINGS = {
+  en: {
+    title: 'Holi Flow',
+    tagline: 'Paint the picture, one pichkari at a time',
+    chapter1: 'Varanasi Ghats',
+    play: 'Play',
+    level: 'Level',
+    slots: 'Parikrama',
+    tapHint: 'Tap a pichkari to send it round',
+    won: 'Rang barse!',
+    wonSub: 'Picture added to your album',
+    lost: 'The parikrama is jammed',
+    lostSub: 'No pichkari on the track can reach its colour',
+    next: 'Next picture',
+    retry: 'Try again',
+    menu: 'Pictures',
+    speed: { slow: 'Slow', normal: 'Normal', fast: 'Fast' },
+    colourblind: 'Symbols',
+    sound: 'Sound',
+    locked: 'Finish the previous picture to unlock',
+    language: 'हिंदी',
+  },
+  hi: {
+    title: 'होली फ़्लो',
+    tagline: 'एक-एक पिचकारी से तस्वीर रंगो',
+    chapter1: 'वाराणसी घाट',
+    play: 'खेलो',
+    level: 'स्तर',
+    slots: 'परिक्रमा',
+    tapHint: 'पिचकारी को घुमाने के लिए उसे छुओ',
+    won: 'रंग बरसे!',
+    wonSub: 'तस्वीर एल्बम में जुड़ गई',
+    lost: 'परिक्रमा अटक गई',
+    lostSub: 'ट्रैक पर कोई पिचकारी अपने रंग तक नहीं पहुँच सकती',
+    next: 'अगली तस्वीर',
+    retry: 'फिर से खेलो',
+    menu: 'तस्वीरें',
+    speed: { slow: 'धीमा', normal: 'सामान्य', fast: 'तेज़' },
+    colourblind: 'चिह्न',
+    sound: 'आवाज़',
+    locked: 'पिछली तस्वीर पूरी करो',
+    language: 'English',
+  },
+} as const;
+
+export type Lang = keyof typeof STRINGS;
+export type Strings = (typeof STRINGS)['en'];

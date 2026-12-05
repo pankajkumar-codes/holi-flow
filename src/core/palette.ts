@@ -1,0 +1,25 @@
+/**
+ * Master palette, based on gulaal tones. Each colour has a symbol for colourblind mode
+ * and an English/Hindi name. Levels use a subset, referenced by key.
+ */
+export interface PaletteColor {
+  key: string;
+  hex: string;
+  symbol: 'dot' | 'ring' | 'cross' | 'triangle' | 'square' | 'diamond' | 'star' | 'bar' | 'slash' | 'plus' | 'chevron' | 'wave';
+  name: { en: string; hi: string };
+}
+
+export const MASTER_PALETTE: Record<string, PaletteColor> = {
+  M: { key: 'M', hex: '#e0218a', symbol: 'dot', name: { en: 'Magenta', hi: 'गुलाबी' } },
+  P: { key: 'P', hex: '#ff8fc8', symbol: 'ring', name: { en: 'Pink', hi: 'हल्का गुलाबी' } },
+  S: { key: 'S', hex: '#ff9933', symbol: 'triangle', name: { en: 'Saffron', hi: 'केसरिया' } },
+  Y: { key: 'Y', hex: '#f7c531', symbol: 'star', name: { en: 'Turmeric', hi: 'हल्दी' } },
+  G: { key: 'G', hex: '#3fa34d', symbol: 'diamond', name: { en: 'Leaf green', hi: 'हरा' } },
+  I: { key: 'I', hex: '#3f3d99', symbol: 'square', name: { en: 'Indigo', hi: 'नील' } },
+  B: { key: 'B', hex: '#4fb8e8', symbol: 'wave', name: { en: 'Sky blue', hi: 'आसमानी' } },
+  R: { key: 'R', hex: '#d62839', symbol: 'cross', name: { en: 'Red', hi: 'लाल' } },
+  K: { key: 'K', hex: '#8a5a3b', symbol: 'bar', name: { en: 'Brown', hi: 'भूरा' } },
+  D: { key: 'D', hex: '#33313b', symbol: 'plus', name: { en: 'Charcoal', hi: 'काला' } },
+  F: { key: 'F', hex: '#f2dcb3', symbol: 'chevron', name: { en: 'Cream', hi: 'मलाई' } },
+  W: { key: 'W', hex: '#cfd9e6', symbol: 'slash', name: { en: 'Silver', hi: 'चाँदी' } },
+};
