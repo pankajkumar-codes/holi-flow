@@ -62,6 +62,10 @@ export const STRINGS = {
     chapterDone: 'Chapter complete!',
     noPictures: 'Finish pictures to fill your album',
     chapters: 'Chapters',
+    rank: 'You are #{n} in the world today!',
+    privacy: 'Privacy',
+    deleteData: 'Delete my data',
+    deleted: 'All your data has been deleted.',
   },
   hi: {
     title: 'होली फ़्लो',
@@ -125,6 +129,10 @@ export const STRINGS = {
     chapterDone: 'अध्याय पूरा!',
     noPictures: 'तस्वीरें पूरी करो, एल्बम भरेगा',
     chapters: 'अध्याय',
+    rank: 'आज दुनिया में आप #{n} पर हैं!',
+    privacy: 'गोपनीयता',
+    deleteData: 'मेरा डेटा मिटाओ',
+    deleted: 'आपका सारा डेटा मिटा दिया गया।',
   },
 } as const;
 

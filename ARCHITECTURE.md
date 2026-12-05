@@ -21,3 +21,6 @@ Depth-first search over deploy choices (deploy lane k now, or wait until a pichk
 - D-001 Phaser 3.90 (latest 3.x, pinned) rather than Phaser 4, for its stable, well-known API. Logical canvas 720x1280 portrait, FIT scaling.
 - D-002 Sounds are synthesised with Web Audio at runtime: original by construction, zero download.
 - D-003 Save data in localStorage for now; IndexedDB comes with the album in step 2.
+- D-004 Mixed colours ship as one two-colour ("jodi") pichkari. Side-by-side mixing is still in the engine (`mixes`) but unused: with exact shot counts it made levels near-unwinnable for players.
+- D-005 Backend: Cloudflare Worker + D1 (`worker/`). The server replays submitted moves with the same engine and stores the ticks it computes. Anonymous device id, optional nickname, rate limits, delete-my-data endpoint.
+- D-006 Analytics through `src/game/telemetry.ts` (PostHog, no IP, no cookies), off unless a key is set at build time. Portal/ads through `src/platform/`.

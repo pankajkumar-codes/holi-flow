@@ -14,6 +14,9 @@ import { drawSymbol, symbolInk } from './symbols';
 import { THEME, W, button, hexToInt, hint, text } from './theme';
 import { badge, darken, drawPichkari, pichkariSymbolAt, setBadge } from './draw';
 import { Coach, type CoachHost } from './coach';
+import { submitDaily } from './api';
+import { track } from './telemetry';
+import { platform } from '../platform';
 import { openSettings } from './settingsSheet';
 
 const TICK_MS: Record<Speed, number> = { slow: 95, normal: 60, fast: 38 };
@@ -63,6 +66,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   private lastTap = new Map<number, number>();
   /** Daily Rang number when playing the daily, else 0. */
   private daily = 0;
+  /** Every deploy, for server-side replay of Daily results. */
+  private moveLog: Move[] = [];
 
   constructor() {
     super('play');
@@ -84,6 +89,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.cloudViews.clear();
     this.legendBox = null;
     this.sheetOpen = false;
+    this.moveLog = [];
   }
 
   get t(): Strings {
@@ -122,6 +128,12 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.renderLanes();
     this.coach = new Coach(this);
     this.coach.onStart();
+    track('level_start', { level: this.daily ? `daily-${this.daily}` : this.level.id });
+    platform().gameplayStart();
+    this.events.once('shutdown', () => {
+      if (!this.ended) track('level_quit', { level: this.level.id, painted: this.cells.length - this.game2.remaining });
+      platform().gameplayStop();
+    });
     this.cameras.main.fadeIn(160, 253, 246, 236);
   }
 
@@ -381,7 +393,10 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       text(this, W / 2, 52, `${this.t.level} ${this.levelIndex + 1}`, 24, THEME.softHex, '600');
       text(this, W / 2, 92, levelName(this.level, load().settings.lang), 38, THEME.inkHex, '700');
     }
-    this.iconButton(568, 72, 'hint', () => this.coach.showHand());
+    this.iconButton(568, 72, 'hint', () => {
+      track('hint_used', { level: this.level.id });
+      this.coach.showHand();
+    });
     this.iconButton(656, 72, 'gear', () => {
       if (this.sheetOpen) return;
       this.sheetOpen = true;
@@ -521,8 +536,10 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   }
 
   private doDeploy(lane: number): void {
+    const tick = this.game2.tick;
     const ev = this.game2.deploy(lane);
     if (!ev.length) return;
+    this.moveLog.push({ tick, lane });
     if (this.game2.deploys >= 3 && !tipSeen('taps3')) markTip('taps3');
     this.handleEvents(ev);
     this.renderLanes();
@@ -671,8 +688,16 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   private onWin(): void {
     this.ended = true;
-    if (this.daily) markDaily(this.daily, this.game2.tick);
-    else markCompleted(this.level.id, this.game2.tick);
+    if (this.daily) {
+      markDaily(this.daily, this.game2.tick);
+      track('daily_complete', { day: this.daily, ticks: this.game2.tick });
+      void submitDaily(this.daily, this.moveLog).then((r) => {
+        if (r) this.events.emit('daily-rank', r.rank);
+      });
+    } else markCompleted(this.level.id, this.game2.tick);
+    track('level_win', { level: this.level.id, ticks: this.game2.tick, deploys: this.game2.deploys });
+    platform().gameplayStop();
+    platform().happyTime();
     sfx.bloom();
     const cx = this.gx + (this.level.width * this.cs) / 2;
     const cy = this.gy + (this.level.height * this.cs) / 2;
@@ -695,6 +720,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   private onLose(): void {
     this.ended = true;
+    track('level_fail', { level: this.level.id, painted: this.cells.length - this.game2.remaining });
+    platform().gameplayStop();
     sfx.fail();
     // Grey ✕ on each stuck pichkari.
     this.shooters.forEach((v) => {
@@ -730,6 +757,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       add(text(this, W / 2, top + 100, `${t.daily} #${this.daily} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}${streak > 1 ? ' · ' + t.streak.replace('{n}', `${streak}`) : ''}`, 26, THEME.softHex, '700'));
       const status = text(this, W / 2, top + 380, '', 24, THEME.brandDarkHex, '700');
       add(status);
+      this.events.on('daily-rank', (rank: number) => status.setText(t.rank.replace('{n}', `${rank}`)));
       const copy = async () => {
         try {
           await navigator.clipboard.writeText(share);

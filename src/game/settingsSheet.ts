@@ -3,6 +3,7 @@ import { STRINGS } from './strings';
 import { load, resetTutorial, save, type Speed } from './storage';
 import * as sfx from './audio';
 import { H, THEME, W, button, text } from './theme';
+import { deleteMyData } from './api';
 
 /** Bottom sheet with every setting. Calls onClose(changed) when dismissed. */
 export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutorial: boolean }) => void): void {
@@ -11,7 +12,7 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
   const items: Phaser.GameObjects.GameObject[] = [];
   let replayTutorial = false;
   const scrim = scene.add.rectangle(W / 2, H / 2, W, H, THEME.scrim, 0.55).setInteractive().setDepth(60);
-  const sheetTop = 300;
+  const sheetTop = 250;
   const sheet = scene.add.graphics().setDepth(61);
   sheet.fillStyle(0xffffff, 1).fillRoundedRect(0, sheetTop, W, H - sheetTop + 40, 40);
   items.push(scrim, sheet);
@@ -65,7 +66,7 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
     items.push(g, z);
   };
 
-  let y = sheetTop + 160;
+  let y = sheetTop + 150;
   row(y, t.speed.normal === 'Normal' ? 'Speed' : 'गति');
   segmented(y, (['slow', 'normal', 'fast'] as Speed[]).map((v) => ({ label: t.speed[v], value: v })), st.speed, (v) => {
     st.speed = v as Speed;
@@ -97,15 +98,40 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
     st.lang = v as 'en' | 'hi';
     save();
   });
-  y += 120;
-  const how = button(scene, W / 2, y, 520, 88, t.howToPlay, () => {
+  y += 116;
+  const how = button(scene, W / 2 - 135, y, 250, 80, t.howToPlay, () => {
     resetTutorial();
     replayTutorial = true;
     close();
-  }, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 });
+  }, { fill: THEME.cardSunk, color: THEME.inkHex, size: 26 });
+  const priv = button(scene, W / 2 + 135, y, 250, 80, t.privacy, () => {
+    window.open('./privacy.html', '_blank', 'noopener');
+  }, { fill: THEME.cardSunk, color: THEME.inkHex, size: 26 });
   how.setDepth(62);
-  items.push(how);
-  const done = button(scene, W / 2, y + 120, 520, 96, t.done, () => close());
+  priv.setDepth(62);
+  items.push(how, priv);
+  // Delete needs a second tap to confirm (no browser dialogs).
+  let armed = false;
+  const del = text(scene, W / 2, y + 74, t.deleteData, 24, '#b90d1b', '700').setDepth(64).setInteractive({ useHandCursor: true });
+  del.setPadding(30, 20, 30, 20);
+  del.on('pointerdown', async () => {
+    if (!armed) {
+      armed = true;
+      del.setText(`${t.deleteData}? ✓`);
+      return;
+    }
+    await deleteMyData();
+    try {
+      localStorage.removeItem('holiflow.save.v1');
+      localStorage.removeItem('holiflow.device');
+    } catch {
+      /* storage blocked */
+    }
+    del.setText(t.deleted).disableInteractive();
+    scene.time.delayedCall(1200, () => window.location.reload());
+  });
+  items.push(del);
+  const done = button(scene, W / 2, y + 160, 520, 88, t.done, () => close());
   done.setDepth(62);
   items.push(done);
 
