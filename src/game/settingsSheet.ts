@@ -1,16 +1,19 @@
 import Phaser from 'phaser';
 import { STRINGS } from './strings';
-import { load, resetTutorial, save, type Speed } from './storage';
+import { load, resetTutorial, save, wipeAll, type Speed } from './storage';
 import * as sfx from './audio';
 import { H, THEME, W, button, text } from './theme';
 import { deleteMyData } from './api';
 
 /** Bottom sheet with every setting. Calls onClose(changed) when dismissed. */
-export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutorial: boolean }) => void): void {
+export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutorial: boolean; redraw: boolean; wiped: boolean }) => void): void {
   const st = load().settings;
   const t = STRINGS[st.lang];
   const items: Phaser.GameObjects.GameObject[] = [];
   let replayTutorial = false;
+  // Only settings that change what is drawn need the screen rebuilt (QA2-1).
+  let redraw = false;
+  let wiped = false;
   const scrim = scene.add.rectangle(W / 2, H / 2, W, H, THEME.scrim, 0.55).setInteractive().setDepth(60);
   const sheetTop = 250;
   const sheet = scene.add.graphics().setDepth(61);
@@ -83,6 +86,7 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
   row(y, t.colourblind);
   toggle(y, st.symbols, (v) => {
     st.symbols = v;
+    redraw = true;
     save();
   });
   y += 110;
@@ -90,12 +94,14 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
   items.push(text(scene, 60, y + 34, t.relaxSub, 22, THEME.softHex, '600').setOrigin(0, 0.5).setDepth(62));
   toggle(y, st.relax, (v) => {
     st.relax = v;
+    redraw = true;
     save();
   });
   y += 120;
   row(y, 'Language / भाषा');
   segmented(y, [{ label: 'English', value: 'en' }, { label: 'हिंदी', value: 'hi' }], st.lang, (v) => {
     st.lang = v as 'en' | 'hi';
+    redraw = true;
     save();
   });
   y += 116;
@@ -113,7 +119,7 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
   // Delete needs a second tap to confirm (no browser dialogs).
   let armed = false;
   const del = text(scene, W / 2, y + 74, t.deleteData, 24, '#b90d1b', '700').setDepth(64).setInteractive({ useHandCursor: true });
-  del.setPadding(30, 20, 30, 20);
+  del.setPadding(80, 30, 80, 30);
   del.on('pointerdown', async () => {
     if (!armed) {
       armed = true;
@@ -121,14 +127,10 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
       return;
     }
     await deleteMyData();
-    try {
-      localStorage.removeItem('holiflow.save.v1');
-      localStorage.removeItem('holiflow.device');
-    } catch {
-      /* storage blocked */
-    }
+    wipeAll();
+    wiped = true;
     del.setText(t.deleted).disableInteractive();
-    scene.time.delayedCall(1200, () => window.location.reload());
+    scene.time.delayedCall(1200, () => close());
   });
   items.push(del);
   const done = button(scene, W / 2, y + 160, 520, 88, t.done, () => close());
@@ -143,6 +145,6 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
   function close() {
     if (closed) return;
     closed = true;
-    scene.tweens.add({ targets: all, y: H, duration: 200, ease: 'Cubic.In', onComplete: () => { all.destroy(); onClose({ replayTutorial }); } });
+    scene.tweens.add({ targets: all, y: H, duration: 200, ease: 'Cubic.In', onComplete: () => { all.destroy(); onClose({ replayTutorial, redraw, wiped }); } });
   }
 }

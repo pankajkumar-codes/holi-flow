@@ -178,7 +178,7 @@ export class Coach {
     if (this.current || this.queue.length || g.status !== 'playing') return;
 
     if (!this.tut && h.levelIndex === 0 && g.track.length >= 2 && !tipSeen('c9')) {
-      this.push({ id: 'c9', msg: this.t.c9.replace('{n}', `${g.slots}`), target: () => h.slotRect(), spotlight: true, until: 'tap' });
+      this.push({ id: 'c9', msg: this.t.c9.replace('{n}', `${g.slots}`), target: () => h.slotRect(), spotlight: true, until: 'tap', pause: true });
       return;
     }
     if (h.levelIndex >= 1 && !tipSeen('block')) {
@@ -195,9 +195,9 @@ export class Coach {
     }
     if (h.levelIndex >= 1 && g.slots < 99 && g.queued() > 0) {
       if (g.track.length >= g.slots && !tipSeen('full')) {
-        this.push({ id: 'full', msg: this.t.c11, target: () => h.slotRect(), spotlight: true, until: 'tap' });
+        this.push({ id: 'full', msg: this.t.c11, target: () => h.slotRect(), spotlight: true, until: 'tap', pause: true });
       } else if (h.levelIndex >= 2 && g.slots >= 2 && g.track.length === g.slots - 1 && !tipSeen('last')) {
-        this.push({ id: 'last', msg: this.t.c12, target: () => h.slotRect(), spotlight: true, until: 'tap' });
+        this.push({ id: 'last', msg: this.t.c12, target: () => h.slotRect(), spotlight: true, until: 'tap', pause: true });
       }
     }
   }
@@ -313,6 +313,8 @@ export class Coach {
     const bh = body.height + 44 + extra;
     const below = r ? r.centerY < H / 2 : false;
     let by = r ? (below ? r.bottom + 30 + bh / 2 : r.y - 30 - bh / 2) : 200;
+    // A big target (the whole board): sit inside its bottom edge, clear of the slot bar (QA2-11).
+    if (r && r.height > 300) by = r.bottom - bh / 2 - 24;
     by = Phaser.Math.Clamp(by, 90 + bh / 2, H - 20 - bh / 2);
     const bx = W / 2;
     const g = scene.add.graphics();

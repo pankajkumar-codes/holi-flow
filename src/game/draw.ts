@@ -6,6 +6,14 @@ export function darken(color: number, amount: number): number {
   return Phaser.Display.Color.GetColor(c.red * (1 - amount), c.green * (1 - amount), c.blue * (1 - amount));
 }
 
+/** Edge colour: light colours (cream, silver, turmeric) get a clearly darker edge so they show on white (QA2-9). */
+export function edgeFor(hex: string): number {
+  const c = hexToInt(hex);
+  const col = Phaser.Display.Color.IntegerToColor(c);
+  const lum = (0.299 * col.red + 0.587 * col.green + 0.114 * col.blue) / 255;
+  return darken(c, lum > 0.8 ? 0.38 : 0.18);
+}
+
 const BRASS = 0xc9a227;
 const BRASS_DARK = 0xa8861c;
 
@@ -19,7 +27,7 @@ export function drawPichkari(g: Phaser.GameObjects.Graphics, x: number, y: numbe
   const ox = x - 50 * s;
   const oy = y - 30 * s;
   const col = hexToInt(hex);
-  const d = darken(col, 0.22);
+  const d = edgeFor(hex);
   g.fillStyle(d, 1);
   g.fillRoundedRect(ox, oy + 22 * s, 22 * s, 16 * s, 5 * s);
   g.fillRoundedRect(ox - 6 * s, oy + 16 * s, 8 * s, 28 * s, 4 * s);

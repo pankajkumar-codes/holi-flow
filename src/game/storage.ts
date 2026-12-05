@@ -69,10 +69,22 @@ export function markTip(id: string): void {
   save();
 }
 
+/** Replay the guided level; one-time tips for later rules stay seen (QA2-8). */
 export function resetTutorial(): void {
   const d = load();
-  for (const k of Object.keys(d.tips)) delete d.tips[k];
+  for (const k of ['tut1', 'c9', 'taps3']) delete d.tips[k];
   save();
+}
+
+/** Delete my data: forget everything in memory and in storage (QA2-2). */
+export function wipeAll(): void {
+  cache = null;
+  try {
+    localStorage.removeItem(KEY);
+    localStorage.removeItem('holiflow.device');
+  } catch {
+    /* storage blocked */
+  }
 }
 
 /** Save a Daily Rang finish (best time kept) and update the streak. */

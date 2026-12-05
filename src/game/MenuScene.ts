@@ -78,7 +78,7 @@ export function navBar(scene: Phaser.Scene, active: 'home' | 'album'): void {
     const z = scene.add.zone(x, 1228, 200, 104).setInteractive({ useHandCursor: true });
     z.on('pointerdown', () => {
       if (key === active) return;
-      if (key === 'settings') openSettings(scene, ({ replayTutorial }) => (replayTutorial ? scene.scene.start('play', { index: 0 }) : scene.scene.restart()));
+      if (key === 'settings') openSettings(scene, ({ replayTutorial, wiped }) => (replayTutorial ? scene.scene.start('play', { index: 0 }) : wiped ? scene.scene.start('menu') : scene.scene.restart()));
       else scene.scene.start(key === 'home' ? 'menu' : 'album');
     });
   }
@@ -129,7 +129,7 @@ export class MenuScene extends Phaser.Scene {
     const flame = this.add.graphics();
     flame.fillStyle(streak > 0 ? 0xf1a305 : 0xd8c7a8, 1).fillCircle(252, 316, 18).fillTriangle(236, 312, 268, 312, 252, 280);
     flame.fillStyle(0xffe111, 1).fillCircle(252, 320, 9);
-    text(this, 282, 302, t.streak.replace('{n}', `${streak}`), 30, THEME.inkHex, '800').setOrigin(0, 0.5);
+    text(this, 282, 302, streak > 0 ? t.streak.replace('{n}', `${streak}`) : t.startStreak, streak > 0 ? 30 : 26, THEME.inkHex, '800').setOrigin(0, 0.5);
     text(this, 282, 336, t.tokens.replace('{n}', `${s.daily.tokens}`), 22, THEME.softHex, '600').setOrigin(0, 0.5);
     if (doneToday) {
       const ms = msUntilNextDaily();

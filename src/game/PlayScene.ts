@@ -12,7 +12,7 @@ import { dailyLevel, liveStreak, shareText } from '../core/daily';
 import * as sfx from './audio';
 import { drawSymbol, symbolInk } from './symbols';
 import { THEME, W, button, hexToInt, hint, text } from './theme';
-import { badge, darken, drawPichkari, pichkariSymbolAt, setBadge } from './draw';
+import { badge, darken, drawPichkari, edgeFor, pichkariSymbolAt, setBadge } from './draw';
 import { Coach, type CoachHost } from './coach';
 import { submitDaily } from './api';
 import { track } from './telemetry';
@@ -20,6 +20,8 @@ import { platform } from '../platform';
 import { openSettings } from './settingsSheet';
 
 const TICK_MS: Record<Speed, number> = { slow: 95, normal: 60, fast: 38 };
+/** Extra slow while the guided level is teaching, so the player can watch (QA2-3). */
+const TUTORIAL_TICK_MS = 250;
 
 // Layout (logical 720x1280), per team/design/style-guide.md §5.
 const BOARD_CY = 520;
@@ -233,7 +235,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       if (c >= 0) {
         const hex = this.level.palette[c];
         rect.setFillStyle(hint(hex, 0.3));
-        rect.setStrokeStyle(2, hexToInt(hex), 0.7);
+        rect.setStrokeStyle(2, edgeFor(hex), 0.8);
       }
       this.cells.push(rect);
     });
@@ -400,10 +402,12 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.iconButton(656, 72, 'gear', () => {
       if (this.sheetOpen) return;
       this.sheetOpen = true;
-      openSettings(this, ({ replayTutorial }) => {
+      openSettings(this, ({ replayTutorial, redraw, wiped }) => {
         this.sheetOpen = false;
-        if (replayTutorial) this.scene.restart({ index: 0 });
-        else this.restartSame();
+        if (wiped) this.scene.start('menu');
+        else if (replayTutorial) this.scene.restart({ index: 0 });
+        else if (redraw) this.restartSame();
+        // Speed and sound apply live; the level carries on.
       });
     });
   }
@@ -495,11 +499,10 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   private pichkariCard(x: number, y: number, w: number, h: number, p: PichkariSpec, front: boolean): Phaser.GameObjects.Container {
     const hex = this.level.palette[p.color];
-    const col = hexToInt(hex);
     const g = this.add.graphics();
     g.fillStyle(THEME.lip, 1).fillRoundedRect(-w / 2, -h / 2 + 6, w, h, 32);
     g.fillStyle(front ? 0xffffff : THEME.cardSunk, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 32);
-    if (front) g.lineStyle(3, col, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 32);
+    if (front) g.lineStyle(3, edgeFor(hex), 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 32);
     const pair = this.jodiOf(p.color);
     const scale = front ? Math.min(1.12, (w - 30) / 104) : 0.9;
     const gy = front ? 6 : 10;
@@ -667,7 +670,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.tweens.add({ targets: line, alpha: 0, duration: 160, onComplete: () => line.destroy() });
     this.time.delayedCall(70, () => {
       rect.setFillStyle(col);
-      rect.setStrokeStyle(2, darken(col, 0.18), 1);
+      rect.setStrokeStyle(2, edgeFor(hex), 1);
       rect.setScale(0.6);
       this.tweens.add({ targets: rect, scale: 1, duration: 240, ease: 'Quad.Out' });
       this.emitter.setParticleTint(col);
@@ -701,10 +704,15 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     sfx.bloom();
     const cx = this.gx + (this.level.width * this.cs) / 2;
     const cy = this.gy + (this.level.height * this.cs) / 2;
-    this.cells.forEach((r, i) => {
-      if (this.level.pixels[i] < 0) return;
-      const d = Phaser.Math.Distance.Between(cx, cy, r.x, r.y) / this.cs;
-      this.tweens.add({ targets: r, scale: 1.15, duration: 120, yoyo: true, delay: 200 + d * 20 });
+    // Wait for the last paint pop to finish, then bloom from full size (QA2-7).
+    this.time.delayedCall(330, () => {
+      this.cells.forEach((r, i) => {
+        if (this.level.pixels[i] < 0) return;
+        this.tweens.killTweensOf(r);
+        r.setScale(1);
+        const d = Phaser.Math.Distance.Between(cx, cy, r.x, r.y) / this.cs;
+        this.tweens.add({ targets: r, scale: 1.15, duration: 120, yoyo: true, delay: d * 20 });
+      });
     });
     this.time.delayedCall(500, () => {
       const pal = this.level.palette.filter((_, i) => this.level.pixels.includes(i));
@@ -783,7 +791,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     } else if (won) {
       const secs = Math.round((this.game2.tick * TICK_MS.normal) / 1000);
       add(text(this, W / 2, top + 52, t.won, 52, THEME.accentHex, '800'));
-      add(text(this, W / 2, top + 100, `${t.wonSub} · ${this.game2.deploys} pichkaris · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 24, THEME.softHex, '600'));
+      add(text(this, W / 2, top + 100, `${t.wonSub} · ${this.game2.deploys} ${t.pichkaris} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 24, THEME.softHex, '600'));
       const hasNext = this.levelIndex + 1 < LEVELS.length;
       add(button(this, W / 2, top + 200, 520, 96, hasNext ? t.next : t.menu, () => (hasNext ? this.scene.restart({ index: this.levelIndex + 1 }) : toMenu())));
       add(button(this, W / 2, top + 316, 520, 80, t.menu, toMenu, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
@@ -813,7 +821,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   update(time: number, delta: number): void {
     const coachSlow = this.levelIndex === 0 && !tipSeen('tut1');
-    const tickMs = coachSlow ? TICK_MS.slow : TICK_MS[load().settings.speed];
+    const tickMs = coachSlow ? TUTORIAL_TICK_MS : TICK_MS[load().settings.speed];
     this.drawChevrons(delta, tickMs);
     if (this.game2.status !== 'playing') {
       this.placeShooters(1);
