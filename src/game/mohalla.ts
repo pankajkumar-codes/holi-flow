@@ -16,6 +16,8 @@ export interface BoardRow {
   rank: number;
   nickname: string;
   ticks: number;
+  /** True on this device's own row (the server compares device ids; they never come back). */
+  me?: boolean;
 }
 
 const CODE = /^[A-Z0-9]{6}$/;
@@ -43,11 +45,17 @@ export function cleanNickname(raw: string): string {
   return raw.replace(/[^\p{L}\p{M}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16);
 }
 
-export function setNickname(raw: string): string {
+/**
+ * Saves the nickname here and on the server, so boards show it straight away (not only
+ * after the next Daily result). `saved` settles once the server has it (or is unreachable).
+ */
+export function setNickname(raw: string): { nickname: string; saved: Promise<unknown> } {
   const s = social();
-  s.nickname = cleanNickname(raw);
+  const next = cleanNickname(raw);
+  if (next === s.nickname) return { nickname: next, saved: Promise.resolve() };
+  s.nickname = next;
   saveSocial(s);
-  return s.nickname;
+  return { nickname: next, saved: call('PUT', '/api/players/me', { deviceId: deviceId(), nickname: next }) };
 }
 
 function addGroup(code: string): void {
@@ -56,10 +64,12 @@ function addGroup(code: string): void {
   saveSocial(s);
 }
 
-export function leaveGroup(code: string): void {
+/** Leaves on the server (so friends stop seeing your times) and forgets it here. */
+export async function leaveGroup(code: string): Promise<void> {
   const s = social();
   s.groups = s.groups.filter((c) => c !== code);
   saveSocial(s);
+  if (CODE.test(code)) await call('POST', `/api/groups/${code}/leave`, { deviceId: deviceId() });
 }
 
 export async function createMohalla(): Promise<string | null> {
@@ -78,7 +88,9 @@ export async function joinMohalla(code: string): Promise<boolean> {
 }
 
 export async function fetchBoard(day: number, group?: string): Promise<BoardRow[] | null> {
-  const q = group ? `?group=${group}` : '';
+  const p = new URLSearchParams({ me: deviceId() });
+  if (group) p.set('group', group);
+  const q = `?${p}`;
   const r = await call<{ rows: BoardRow[] }>('GET', `/api/daily/${day}/board${q}`);
   return r ? r.rows : null;
 }

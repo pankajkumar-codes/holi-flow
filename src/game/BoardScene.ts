@@ -52,7 +52,7 @@ export class BoardScene extends Phaser.Scene {
     card(this, 40, 236, 640, 640);
     this.list = this.add.container(0, 0);
     this.list.add(text(this, W / 2, 556, t.loading, 26, THEME.softHex, '600'));
-    void fetchBoard(this.day, this.tab === 'world' ? undefined : this.tab).then((rows) => this.showRows(rows));
+    this.refresh();
 
     this.nicknameRow(930);
     if (this.tab === 'world') {
@@ -64,13 +64,17 @@ export class BoardScene extends Phaser.Scene {
     } else {
       const code = this.tab;
       button(this, W / 2 - 135, 1050, 250, 88, t.invite, () => void this.invite(code), { size: 28 });
-      button(this, W / 2 + 135, 1050, 250, 88, t.leave, () => {
-        leaveGroup(code);
-        this.scene.restart({ day: this.day, tab: 'world' });
+      button(this, W / 2 + 135, 1050, 250, 88, t.leave, async () => {
+        await leaveGroup(code);
+        if (this.sys.isActive()) this.scene.restart({ day: this.day, tab: 'world' });
       }, { fill: THEME.cardSunk, color: THEME.inkHex, size: 28 });
       text(this, W / 2, 1130, t.mohallaCode.replace('{c}', code), 24, THEME.softHex, '700');
     }
     this.events.once('shutdown', () => this.unmountInput());
+  }
+
+  private refresh(): void {
+    void fetchBoard(this.day, this.tab === 'world' ? undefined : this.tab).then((rows) => this.showRows(rows));
   }
 
   private showRows(rows: BoardRow[] | null): void {
@@ -85,10 +89,9 @@ export class BoardScene extends Phaser.Scene {
       this.list.add(text(this, W / 2, 556, this.tab === 'world' ? t.boardEmpty : t.mohallaEmpty, 26, THEME.softHex, '600').setWordWrapWidth(560).setAlign('center'));
       return;
     }
-    const me = social().nickname;
     rows.slice(0, 12).forEach((r, i) => {
       const y = 276 + i * 50;
-      const mine = !!me && r.nickname === me;
+      const mine = !!r.me;
       if (mine) {
         const hl = this.add.graphics();
         hl.fillStyle(0xfde3f1, 1).fillRoundedRect(56, y - 22, 608, 44, 14);
@@ -122,9 +125,17 @@ export class BoardScene extends Phaser.Scene {
     };
     place();
     window.addEventListener('resize', place);
-    input.addEventListener('change', () => (input.value = setNickname(input.value)));
+    input.addEventListener('change', () => {
+      const r = setNickname(input.value);
+      input.value = r.nickname;
+      // Show the new name on the board as soon as the server has it.
+      void r.saved.then(() => this.refresh());
+    });
+    input.addEventListener('keydown', (e) => e.key === 'Enter' && input.blur());
     document.body.appendChild(input);
     this.unmountInput = () => {
+      // Leaving while the field still has focus skips "change": save what was typed.
+      setNickname(input.value);
       window.removeEventListener('resize', place);
       input.remove();
     };

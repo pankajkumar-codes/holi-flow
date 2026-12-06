@@ -20,13 +20,14 @@ describe('mohalla helpers', () => {
     expect(boardTime(55)).toBe('0:03');
   });
 
-  it('remembers the nickname and ignores bad saved codes', () => {
+  it('remembers the nickname and ignores bad saved codes', async () => {
     vi.stubGlobal('localStorage', fakeStorage());
     expect(social()).toEqual({ nickname: '', groups: [] });
-    expect(setNickname('  Chotu!! ')).toBe('Chotu');
+    expect(setNickname('  Chotu!! ').nickname).toBe('Chotu');
+    expect(social().nickname).toBe('Chotu');
     localStorage.setItem('holiflow.social', JSON.stringify({ nickname: 'Chotu', groups: ['ABC234', 'bad', 7] }));
     expect(social().groups).toEqual(['ABC234']);
-    leaveGroup('ABC234');
+    await leaveGroup('ABC234');
     expect(social().groups).toEqual([]);
   });
 

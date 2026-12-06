@@ -2,9 +2,11 @@
  * Holi Flow API (Cloudflare Worker + D1).
  *
  *  POST   /api/daily/:day/result   { deviceId, nickname?, moves }  -> verified result
- *  GET    /api/daily/:day/board?group=CODE                         -> top 50 (or a mohalla)
+ *  GET    /api/daily/:day/board?group=CODE&me=DEVICE               -> top 50 (or a mohalla); `me` marks your row
  *  POST   /api/groups              { deviceId }                    -> { code }
  *  POST   /api/groups/:code/join   { deviceId }
+ *  POST   /api/groups/:code/leave  { deviceId }                    -> removes this device from the mohalla
+ *  PUT    /api/players/me          { deviceId, nickname }          -> sets (or clears) the nickname now
  *  POST   /api/auth/google         { credential, deviceId, progress } -> { token, email, deviceId, progress }
  *  GET    /api/account             (Bearer token)                  -> { email, deviceId, progress }
  *  PUT    /api/account/progress    (Bearer) { progress }           -> merged progress
@@ -202,13 +204,18 @@ export async function handle(req: Request, env: Env, now = Date.now(), deps: Dep
     const day = Number(m[1]);
     const group = url.searchParams.get('group');
     if (group && !CODE.test(group)) return out({ error: 'bad group' }, 400);
+    // Only a yes/no "this is you" comes back; device ids never leave the server.
+    const me = url.searchParams.get('me') ?? '';
     const sql = group
-      ? `SELECT p.nickname, r.ticks FROM daily_results r JOIN group_members gm ON gm.device_id = r.device_id AND gm.code = ?
+      ? `SELECT p.nickname, r.ticks, r.device_id FROM daily_results r JOIN group_members gm ON gm.device_id = r.device_id AND gm.code = ?
          LEFT JOIN players p ON p.device_id = r.device_id WHERE r.day = ? ORDER BY r.ticks ASC LIMIT 50`
-      : `SELECT p.nickname, r.ticks FROM daily_results r LEFT JOIN players p ON p.device_id = r.device_id WHERE r.day = ? ORDER BY r.ticks ASC LIMIT 50`;
+      : `SELECT p.nickname, r.ticks, r.device_id FROM daily_results r LEFT JOIN players p ON p.device_id = r.device_id WHERE r.day = ? ORDER BY r.ticks ASC LIMIT 50`;
     const st = group ? env.DB.prepare(sql).bind(group, day) : env.DB.prepare(sql).bind(day);
-    const rows = await st.all<{ nickname: string | null; ticks: number }>();
-    return out({ day, rows: rows.results.map((r, i) => ({ rank: i + 1, nickname: r.nickname ?? 'Player', ticks: r.ticks })) });
+    const rows = await st.all<{ nickname: string | null; ticks: number; device_id: string }>();
+    return out({
+      day,
+      rows: rows.results.map((r, i) => ({ rank: i + 1, nickname: r.nickname ?? 'Player', ticks: r.ticks, ...(me && r.device_id === me ? { me: true } : {}) })),
+    });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/groups') {
@@ -233,6 +240,26 @@ export async function handle(req: Request, env: Env, now = Date.now(), deps: Dep
     if (!g) return out({ error: 'no such group' }, 404);
     await env.DB.prepare('INSERT OR IGNORE INTO group_members (code, device_id) VALUES (?, ?)').bind(code, deviceId).run();
     return out({ code });
+  }
+
+  if (req.method === 'POST' && (m = url.pathname.match(/^\/api\/groups\/([A-Z0-9]+)\/leave$/))) {
+    const code = m[1];
+    const b = await body();
+    const deviceId = String(b.deviceId ?? '');
+    if (!CODE.test(code) || !ID.test(deviceId)) return out({ error: 'bad request' }, 400);
+    await env.DB.prepare('DELETE FROM group_members WHERE code = ? AND device_id = ?').bind(code, deviceId).run();
+    return out({ left: true });
+  }
+
+  if (req.method === 'PUT' && url.pathname === '/api/players/me') {
+    const b = await body();
+    const deviceId = String(b.deviceId ?? '');
+    if (!ID.test(deviceId)) return out({ error: 'bad device id' }, 400);
+    if (await rateLimited(env, `n:${deviceId}`, 10, 3600, now)) return out({ error: 'slow down' }, 429);
+    const nickname = cleanNickname(b.nickname);
+    await env.DB.prepare('INSERT INTO players (device_id, nickname, created_at) VALUES (?, ?, ?) ON CONFLICT(device_id) DO UPDATE SET nickname = excluded.nickname')
+      .bind(deviceId, nickname, now).run();
+    return out({ nickname });
   }
 
   if (req.method === 'DELETE' && url.pathname === '/api/me') {
