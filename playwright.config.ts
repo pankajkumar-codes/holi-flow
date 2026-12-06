@@ -17,7 +17,7 @@ export default defineConfig({
     command: 'npx tsc --noEmit && npx vite build --outDir dist-e2e && npx vite preview --outDir dist-e2e --port 4173 --strictPort',
     port: 4173,
     reuseExistingServer: true,
-      timeout: 120_000,
+    timeout: 120_000,
     env: { VITE_API_URL: 'https://api.holi.test', VITE_GOOGLE_CLIENT_ID: 'test-client' },
   },
   projects: [
