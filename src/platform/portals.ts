@@ -13,12 +13,16 @@ export const SDK_URL: Record<PortalName, string> = {
   crazygames: 'https://sdk.crazygames.com/crazygames-sdk-v3.js',
 };
 
-export function detectPortal(search: string, hostname: string, referrer = ''): PortalName | null {
+/**
+ * Both portals serve the build from their own CDN, so the page's hostname is enough. The
+ * referrer is deliberately ignored: a player who follows a link from poki.com to our own
+ * site must not get Poki's SDK loaded on our domain.
+ */
+export function detectPortal(search: string, hostname: string): PortalName | null {
   const forced = new URLSearchParams(search).get('portal');
   if (forced === 'poki' || forced === 'crazygames') return forced;
-  const where = `${hostname} ${referrer}`;
-  if (/(^|\.)poki(-gdn)?\.(com|io|net)\b|poki-gdn/.test(where)) return 'poki';
-  if (/crazygames\.|crazygames-/.test(where)) return 'crazygames';
+  if (/(^|\.)poki(-gdn)?\.(com|io|net)$/.test(hostname)) return 'poki';
+  if (/(^|\.)crazygames\.(com|io|net)$/.test(hostname)) return 'crazygames';
   return null;
 }
 
@@ -39,7 +43,7 @@ interface PokiSDK {
 interface CrazySDK {
   init(): Promise<void>;
   environment: string;
-  game: { gameplayStart(): void; gameplayStop(): void; happytime(): void; loadingStop(): void };
+  game: { gameplayStart(): void; gameplayStop(): void; happytime(): void; loadingStart(): void; loadingStop(): void };
   ad: { requestAd(type: 'rewarded', cb: { adStarted?: () => void; adFinished?: () => void; adError?: (e: unknown) => void }): void };
 }
 
@@ -53,18 +57,22 @@ function paired(start: () => void, stop: () => void) {
     stop: () => {
       if (on) (on = false), stop();
     },
+    isOn: () => on,
   };
 }
 
-export function pokiPlatform(sdk: PokiSDK, hooks: AdHooks): Platform {
+/** `ads` is false when PokiSDK.init() rejected (an ad blocker): Poki still wants the events. */
+export function pokiPlatform(sdk: PokiSDK, hooks: AdHooks, ads = true): Platform {
   const play = paired(() => sdk.gameplayStart(), () => sdk.gameplayStop());
   return {
     name: 'poki',
     gameplayStart: play.start,
     gameplayStop: play.stop,
     happyTime() {},
-    hasRewardedAds: () => true,
+    hasRewardedAds: () => ads,
     async rewardedAd() {
+      if (!ads) return false;
+      const wasPlaying = play.isOn();
       play.stop();
       hooks.pause();
       try {
@@ -73,6 +81,7 @@ export function pokiPlatform(sdk: PokiSDK, hooks: AdHooks): Platform {
         return false;
       } finally {
         hooks.resume();
+        if (wasPlaying) play.start();
       }
     },
     loadingFinished: () => sdk.gameLoadingFinished(),
@@ -88,10 +97,12 @@ export function crazyPlatform(sdk: CrazySDK, hooks: AdHooks): Platform {
     happyTime: () => sdk.game.happytime(),
     hasRewardedAds: () => true,
     rewardedAd() {
+      const wasPlaying = play.isOn();
       play.stop();
       return new Promise<boolean>((resolve) => {
         const done = (ok: boolean) => {
           hooks.resume();
+          if (wasPlaying) play.start();
           resolve(ok);
         };
         sdk.ad.requestAd('rewarded', { adStarted: () => hooks.pause(), adFinished: () => done(true), adError: () => done(false) });
@@ -118,21 +129,34 @@ function loadScript(src: string, doc: Document): Promise<void> {
  * portal's name, or null on the plain web.
  */
 export async function initPortal(hooks: AdHooks, timeoutMs = 4000, win: Window = window): Promise<PortalName | null> {
-  const name = detectPortal(win.location.search, win.location.hostname, win.document.referrer);
+  const name = detectPortal(win.location.search, win.location.hostname);
   if (!name) return null;
-  const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('portal SDK timed out')), timeoutMs));
+  const TIMED_OUT = new Error('portal SDK timed out');
+  const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(TIMED_OUT), timeoutMs));
   try {
     await Promise.race([loadScript(SDK_URL[name], win.document), timeout]);
-    const w = win as unknown as { PokiSDK?: PokiSDK; CrazyGames?: { SDK: CrazySDK } };
-    if (name === 'poki' && w.PokiSDK) {
-      await Promise.race([w.PokiSDK.init(), timeout]);
-      setPlatform(pokiPlatform(w.PokiSDK, hooks));
-    } else if (name === 'crazygames' && w.CrazyGames) {
-      await Promise.race([w.CrazyGames.SDK.init(), timeout]);
-      setPlatform(crazyPlatform(w.CrazyGames.SDK, hooks));
-    }
   } catch {
-    // Ad blocker or slow network: play on as the plain web version.
+    return name; // SDK blocked or slow: play on as the plain web version.
+  }
+  const w = win as unknown as { PokiSDK?: PokiSDK; CrazyGames?: { SDK: CrazySDK } };
+  if (name === 'poki' && w.PokiSDK) {
+    const sdk = w.PokiSDK;
+    try {
+      await Promise.race([sdk.init(), timeout]);
+      setPlatform(pokiPlatform(sdk, hooks));
+    } catch (e) {
+      // Poki's init rejects under an ad blocker; its docs say to carry on and still send events.
+      if (e !== TIMED_OUT) setPlatform(pokiPlatform(sdk, hooks, false));
+    }
+  } else if (name === 'crazygames' && w.CrazyGames) {
+    const sdk = w.CrazyGames.SDK;
+    try {
+      await Promise.race([sdk.init(), timeout]);
+      sdk.game.loadingStart(); // pairs with loadingStop() in loadingFinished()
+      setPlatform(crazyPlatform(sdk, hooks));
+    } catch {
+      // Plain web version.
+    }
   }
   return name;
 }
