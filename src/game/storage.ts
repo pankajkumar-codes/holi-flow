@@ -84,6 +84,12 @@ export function markCompleted(levelId: string, ticks: number): boolean {
   return earned;
 }
 
+/** Gives a balloon back (Undo of a throw). May go over the cap, so it is never lost. */
+export function refundBalloon(): void {
+  load().balloons++;
+  save();
+}
+
 /** Uses one balloon; false if there are none. */
 export function spendBalloon(): boolean {
   const d = load();
