@@ -4,6 +4,9 @@ import { AlbumScene } from './game/AlbumScene';
 import { PlayScene } from './game/PlayScene';
 import { H, THEME, W } from './game/theme';
 import { startSync } from './game/account';
+import { applyCvdPreview } from './game/cvdPreview';
+
+applyCvdPreview();
 
 const start = () => {
   startSync();
