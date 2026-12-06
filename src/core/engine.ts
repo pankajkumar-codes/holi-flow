@@ -204,6 +204,8 @@ export class Game {
 
   /** Compact key describing the full state, for the solver's memo table. */
   stateKey(): string {
+    // Lanes are keyed by length only: their contents only ever change by shift(), so the
+    // length says exactly which pichkaris are left.
     const lanes = this.lanes.map((l) => l.length).join(',');
     const track = this.track.map((s) => `${s.color}${s.toli ? 't' + s.toli.join('.') : ''}:${s.shots}@${s.pos}`).join(';');
     let paint = '';
