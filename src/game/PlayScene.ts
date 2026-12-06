@@ -16,6 +16,8 @@ import { THEME, W, button, hexToInt, hint, text } from './theme';
 import { badge, darken, drawPichkari, edgeFor, pichkariSymbolAt, setBadge } from './draw';
 import { Coach, type CoachHost } from './coach';
 import { submitDaily } from './api';
+import { festivalLevels } from './festivalLevels';
+import { FESTIVALS } from '../core/festivals';
 import { track } from './telemetry';
 import { platform } from '../platform';
 import { openSettings } from './settingsSheet';
@@ -71,16 +73,21 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   private daily = 0;
   /** Every deploy, for server-side replay of Daily results. */
   private moveLog: Move[] = [];
+  /** Festival pack being played, and the picture's place in it. */
+  private festival: string | null = null;
+  private festivalIndex = 0;
 
   constructor() {
     super('play');
   }
 
-  init(data: { index?: number; daily?: number }): void {
+  init(data: { index?: number; daily?: number; festival?: string }): void {
     this.daily = data.daily ?? 0;
-    // The daily counts as a late level for coaching purposes.
-    this.levelIndex = this.daily ? 999 : data.index ?? 0;
-    this.level = this.daily ? dailyLevel(this.daily) : LEVELS[this.levelIndex];
+    this.festival = data.festival ?? null;
+    this.festivalIndex = data.index ?? 0;
+    // The daily and festival pictures count as late levels for coaching purposes.
+    this.levelIndex = this.daily || this.festival ? 999 : data.index ?? 0;
+    this.level = this.festival ? festivalLevels(this.festival)[this.festivalIndex] : this.daily ? dailyLevel(this.daily) : LEVELS[this.levelIndex];
     this.game2 = new Game(this.level, { relax: load().settings.relax });
     this.keys = paletteKeys(this.level);
     this.shooters.clear();
@@ -401,7 +408,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       text(this, W / 2, 52, this.t.dailySub, 22, THEME.softHex, '600');
       text(this, W / 2, 92, `${this.t.daily} #${this.daily}`, 38, THEME.inkHex, '700');
     } else {
-      text(this, W / 2, 52, `${this.t.level} ${this.levelIndex + 1}`, 24, THEME.softHex, '600');
+      const fest = this.festival ? FESTIVALS.find((f) => f.id === this.festival) : null;
+      text(this, W / 2, 52, fest ? fest.name[load().settings.lang] : `${this.t.level} ${this.levelIndex + 1}`, 24, THEME.softHex, '600');
       text(this, W / 2, 92, levelName(this.level, load().settings.lang), 38, THEME.inkHex, '700');
     }
     this.iconButton(568, 72, 'hint', () => {
@@ -690,12 +698,13 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   }
 
   private leave(): void {
-    if (this.daily) this.scene.start('menu');
+    if (this.festival) this.scene.start('festival', { id: this.festival });
+    else if (this.daily) this.scene.start('menu');
     else this.scene.start('chapter', { chapter: this.level.chapter ?? 0 });
   }
 
   private restartSame(): void {
-    this.scene.restart(this.daily ? { daily: this.daily } : { index: this.levelIndex });
+    this.scene.restart(this.festival ? { festival: this.festival, index: this.festivalIndex } : this.daily ? { daily: this.daily } : { index: this.levelIndex });
   }
 
   private onWin(): void {
@@ -802,14 +811,14 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       const secs = Math.round((this.game2.tick * TICK_MS.normal) / 1000);
       add(text(this, W / 2, top + 52, t.won, 52, THEME.accentHex, '800'));
       add(text(this, W / 2, top + 100, `${t.wonSub} · ${this.game2.deploys} ${t.pichkaris} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 24, THEME.softHex, '600'));
-      const hasNext = this.levelIndex + 1 < LEVELS.length;
+      const hasNext = this.festival ? this.festivalIndex + 1 < festivalLevels(this.festival).length : this.levelIndex + 1 < LEVELS.length;
       // Optional sign-up ask after the 5th (and 20th) picture, before moving on.
       const thenGo = (go: () => void) => () => {
         const ask = shouldAskSignup();
         if (ask) openSignup(this, ask, go);
         else go();
       };
-      add(button(this, W / 2, top + 200, 520, 96, hasNext ? t.next : t.menu, thenGo(() => (hasNext ? this.scene.restart({ index: this.levelIndex + 1 }) : toMenu()))));
+      add(button(this, W / 2, top + 200, 520, 96, hasNext ? t.next : t.menu, thenGo(() => (hasNext ? this.scene.restart(this.festival ? { festival: this.festival, index: this.festivalIndex + 1 } : { index: this.levelIndex + 1 }) : toMenu()))));
       add(button(this, W / 2, top + 316, 520, 80, t.menu, thenGo(toMenu), { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
     } else {
       add(text(this, W / 2, top + 70, t.lost, 52, THEME.inkHex, '800'));
