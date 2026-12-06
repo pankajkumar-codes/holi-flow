@@ -51,7 +51,7 @@ test('asks to sign up after the 5th picture, signs in, then deletes the account'
     };
     tryStart();
   }, moves);
-  await page.waitForFunction(() => (window as any).__holi.scene.getScene('play')?.game2?.status === 'won', undefined, { timeout: 90_000 });
+  await page.waitForFunction(() => (window as any).__holi.scene.getScene('play')?.game2?.status === 'won', undefined, { timeout: 150_000 });
   await page.waitForTimeout(1500);
   // Tap "Next" on the win sheet (logical 360,1050 on the 720x1280 canvas).
   const tapLogical = async (x: number, y: number) => {

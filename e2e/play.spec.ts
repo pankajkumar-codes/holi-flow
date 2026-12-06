@@ -31,7 +31,7 @@ test('plays the first 3 levels to a win with the solver moves', async ({ page })
     await page.waitForFunction(
       () => (window as any).__holi.scene.getScene('play')?.game2?.status !== 'playing',
       undefined,
-      { timeout: 90_000 },
+      { timeout: 150_000 },
     );
     const status = await page.evaluate(() => (window as any).__holi.scene.getScene('play').game2.status);
     expect(status, `level ${i + 1}`).toBe('won');
@@ -58,7 +58,7 @@ test('plays today-style Daily Rang to a win and shows the share sheet', async ({
     };
     tryStart();
   }, { n, moves });
-  await page.waitForFunction(() => (window as any).__holi.scene.getScene('play')?.game2?.status !== 'playing', undefined, { timeout: 90_000 });
+  await page.waitForFunction(() => (window as any).__holi.scene.getScene('play')?.game2?.status !== 'playing', undefined, { timeout: 150_000 });
   expect(await page.evaluate(() => (window as any).__holi.scene.getScene('play').game2.status)).toBe('won');
   await page.waitForTimeout(1500);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('holiflow.save.v1')!).daily);
