@@ -89,6 +89,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.pending = null;
     this.ended = false;
     this.autoplay = [];
+    this.testTickMs = 0;
+    this.endShown = false;
     this.cloudViews.clear();
     this.legendBox = null;
     this.sheetOpen = false;
@@ -104,7 +106,13 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   }
 
   /** Test hook: replay a solver move list in real time through the real UI path. */
-  startAutoplay(moves: Move[]): void {
+  /** Test-only: run game ticks this many ms apart, so tests don't depend on runner speed. */
+  private testTickMs = 0;
+  /** True once the win/lose sheet is on screen (tests wait on this, not on a fixed delay). */
+  endShown = false;
+
+  startAutoplay(moves: Move[], opts: { tickMs?: number } = {}): void {
+    this.testTickMs = opts.tickMs ?? 0;
     // Tests drive the game directly, so switch off every coaching pause.
     for (const id of ['tut1', 'c9', 'block', 'full', 'last', 'stuck', 'jodi', 'cloud', 'taps3']) markTip(id);
     this.coach.paused = false;
@@ -744,6 +752,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   /** Bottom sheet; the picture stays visible above it. */
   private endSheet(won: boolean): void {
+    this.endShown = true;
     const t = this.t;
     // Win: a short sheet below the board so the finished picture stays in view (QA-7).
     const top = won ? 850 : 760;
@@ -828,7 +837,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   update(time: number, delta: number): void {
     const coachSlow = this.levelIndex === 0 && !tipSeen('tut1');
-    const tickMs = coachSlow ? TUTORIAL_TICK_MS : TICK_MS[load().settings.speed];
+    const tickMs = this.testTickMs || (coachSlow ? TUTORIAL_TICK_MS : TICK_MS[load().settings.speed]);
     this.drawChevrons(delta, tickMs);
     if (this.game2.status !== 'playing') {
       this.placeShooters(1);
@@ -839,7 +848,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       this.placeShooters(Math.min(1, this.acc / tickMs));
       return;
     }
-    this.acc += Math.min(delta, 250);
+    // Cap catch-up after a stall; the test fast path may catch up more per frame.
+    this.acc += Math.min(delta, this.testTickMs ? 1000 : 250);
     while (this.acc >= tickMs && this.game2.status === 'playing' && !this.coach.paused) {
       this.acc -= tickMs;
       this.applyAutoplay();
