@@ -18,6 +18,8 @@ import { Coach, type CoachHost } from './coach';
 import { online, submitDaily } from './api';
 import { rewindLast } from '../core/rewind';
 import { social } from './mohalla';
+import { festivalLevels } from './festivalLevels';
+import { FESTIVALS } from '../core/festivals';
 import { track } from './telemetry';
 import { platform } from '../platform';
 import { openSettings } from './settingsSheet';
@@ -89,17 +91,22 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   private balloonBtn: Phaser.GameObjects.Container | null = null;
   /** A level from the developer editor: no progress is saved and there is no "next". */
   private custom: LevelData | null = null;
+  /** Festival pack being played, and the picture's place in it. */
+  private festival: string | null = null;
+  private festivalIndex = 0;
 
   constructor() {
     super('play');
   }
 
-  init(data: { index?: number; daily?: number; custom?: LevelData; undo?: Move[]; relax?: boolean }): void {
+  init(data: { index?: number; daily?: number; festival?: string; custom?: LevelData; undo?: Move[]; relax?: boolean }): void {
     this.daily = data.daily ?? 0;
     this.custom = data.custom ?? null;
-    // The daily and editor levels count as late levels for coaching purposes.
-    this.levelIndex = this.daily || this.custom ? 999 : data.index ?? 0;
-    this.level = this.custom ?? (this.daily ? dailyLevel(this.daily) : LEVELS[this.levelIndex]);
+    this.festival = data.festival ?? null;
+    this.festivalIndex = data.index ?? 0;
+    // The daily, festival and editor levels count as late levels for coaching purposes.
+    this.levelIndex = this.daily || this.custom || this.festival ? 999 : data.index ?? 0;
+    this.level = this.custom ?? (this.festival ? festivalLevels(this.festival)[this.festivalIndex] : this.daily ? dailyLevel(this.daily) : LEVELS[this.levelIndex]);
     // Undo keeps the rules this attempt started with, even if Relax was switched since.
     const relax = data.undo ? !!data.relax : load().settings.relax;
     this.game2 = new Game(this.level, { relax });
@@ -515,7 +522,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       text(this, W / 2, 52, this.t.dailySub, 22, THEME.softHex, '600');
       text(this, W / 2, 92, `${this.t.daily} #${this.daily}`, 38, THEME.inkHex, '700');
     } else {
-      text(this, W / 2, 52, this.custom ? 'Editor play-test' : `${this.t.level} ${this.levelIndex + 1}`, 24, THEME.softHex, '600');
+      const fest = this.festival ? FESTIVALS.find((f) => f.id === this.festival) : null;
+      text(this, W / 2, 52, this.custom ? 'Editor play-test' : fest ? fest.name[load().settings.lang] : `${this.t.level} ${this.levelIndex + 1}`, 24, THEME.softHex, '600');
       text(this, W / 2, 92, this.custom ? this.level.name : levelName(this.level, load().settings.lang), 38, THEME.inkHex, '700');
     }
     if (this.balloonsAllowed) this.drawBalloonButton();
@@ -932,7 +940,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   }
 
   private leave(): void {
-    if (this.daily || this.custom) this.scene.start('menu');
+    if (this.festival) this.scene.start('festival', { id: this.festival });
+    else if (this.daily || this.custom) this.scene.start('menu');
     else this.scene.start('chapter', { chapter: this.level.chapter ?? 0 });
   }
 
@@ -951,11 +960,11 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     // Undoing a throw gives the balloon back.
     if (last?.lane < 0) refundBalloon();
     track('undo_used', { level: this.level.id, deploys: this.moveLog.length, balloon: last?.lane < 0 });
-    this.scene.restart({ ...(this.custom ? { custom: this.custom } : { index: this.levelIndex }), undo: [...this.moveLog], relax: this.game2.relax });
+    this.scene.restart({ ...(this.custom ? { custom: this.custom } : this.festival ? { festival: this.festival, index: this.festivalIndex } : { index: this.levelIndex }), undo: [...this.moveLog], relax: this.game2.relax });
   }
 
   private restartSame(): void {
-    this.scene.restart(this.custom ? { custom: this.custom } : this.daily ? { daily: this.daily } : { index: this.levelIndex });
+    this.scene.restart(this.custom ? { custom: this.custom } : this.festival ? { festival: this.festival, index: this.festivalIndex } : this.daily ? { daily: this.daily } : { index: this.levelIndex });
   }
 
   private onWin(): void {
@@ -1072,14 +1081,14 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       add(text(this, W / 2, top + 52, t.won, 52, THEME.accentHex, '800'));
       add(text(this, W / 2, top + 100, `${t.wonSub} · ${this.game2.deploys} ${t.pichkaris} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 24, THEME.softHex, '600'));
       if (this.earnedBalloon) add(text(this, W / 2, top + 136, t.balloonEarned, 24, THEME.brandDarkHex, '800'));
-      const hasNext = !this.custom && this.levelIndex + 1 < LEVELS.length;
+      const hasNext = this.custom ? false : this.festival ? this.festivalIndex + 1 < festivalLevels(this.festival).length : this.levelIndex + 1 < LEVELS.length;
       // Optional sign-up ask after the 5th (and 20th) picture, before moving on.
       const thenGo = (go: () => void) => () => {
         const ask = this.custom ? null : shouldAskSignup();
         if (ask) openSignup(this, ask, go);
         else go();
       };
-      const goNext = thenGo(() => (hasNext ? this.scene.restart({ index: this.levelIndex + 1 }) : toMenu()));
+      const goNext = thenGo(() => (hasNext ? this.scene.restart(this.festival ? { festival: this.festival, index: this.festivalIndex + 1 } : { index: this.levelIndex + 1 }) : toMenu()));
       add(button(this, W / 2, top + 200, 520, 96, hasNext ? t.next : t.menu, goNext));
       this.endPrimary = goNext;
       this.endSecondary = thenGo(() => this.restartSame());

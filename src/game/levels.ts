@@ -10,6 +10,10 @@ const HI_WORDS: Record<string, string> = {
   'Auto-rickshaw': 'ऑटो-रिक्शा', Kettuvallam: 'केट्टुवल्लम', Haathi: 'हाथी', Lighthouse: 'लाइटहाउस',
   Sushi: 'सुशी', 'Cricket bat': 'क्रिकेट बैट', Jharokha: 'झरोखा', 'Chaat cart': 'चाट का ठेला',
   'Film reel': 'फ़िल्म रील', 'Mango tree': 'आम का पेड़',
+  'Pongal pot': 'पोंगल पानई', Karumbu: 'गन्ना', Kolam: 'कोलम', Gujiya: 'गुजिया', 'Gulaal thali': 'गुलाल की थाली',
+  Gubbare: 'गुब्बारे', 'Chaand sitara': 'चाँद सितारा', Fanoos: 'फ़ानूस', 'Sheer khurma': 'शीर ख़ुरमा',
+  'Onam pookalam': 'ओणम पूकलम', 'Chundan vallam': 'चुंडन वल्लम', Sadya: 'सद्या', 'Akash kandil': 'आकाश कंदील',
+  Phuljhadi: 'फुलझड़ी', 'Diwali rangoli': 'दिवाली रंगोली', 'Christmas tree': 'क्रिसमस ट्री', Gift: 'तोहफ़ा', 'Plum cake': 'प्लम केक',
 };
 
 /** Level name in the player's language. Pattern names end in a number ("Rangoli 4"). */
