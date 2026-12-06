@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { STRINGS } from './strings';
 import { load, resetTutorial, save, wipeAll, type Speed } from './storage';
 import * as sfx from './audio';
+import { setMusic } from './music';
 import { H, THEME, W, button, text } from './theme';
 import { deleteMyData } from './api';
 import { account, signInAvailable, signOut } from './account';
@@ -80,9 +81,13 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
   });
   y += 110;
   row(y, t.sound);
-  toggle(y, st.sound, (v) => {
-    st.sound = v;
-    sfx.setSoundEnabled(v);
+  // One row for both: no sound, effects only, or effects plus the dhol music loop.
+  const level = !st.sound ? 'off' : st.music ? 'all' : 'fx';
+  segmented(y, [{ label: t.soundOff, value: 'off' }, { label: t.soundFx, value: 'fx' }, { label: t.soundAll, value: 'all' }], level, (v) => {
+    st.sound = v !== 'off';
+    st.music = v === 'all';
+    sfx.setSoundEnabled(st.sound);
+    setMusic(st.sound && st.music);
     save();
   });
   y += 110;

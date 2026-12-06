@@ -9,7 +9,7 @@ export interface SaveData {
   daily: StreakState & { results: Record<number, number> };
   /** Coach tips already shown, by id. */
   tips: Record<string, true>;
-  settings: { sound: boolean; symbols: boolean; speed: Speed; lang: Lang; relax: boolean };
+  settings: { sound: boolean; music: boolean; symbols: boolean; speed: Speed; lang: Lang; relax: boolean };
 }
 
 const KEY = 'holiflow.save.v1';
@@ -21,7 +21,7 @@ function defaults(): SaveData {
     completed: {},
     tips: {},
     daily: { lastDay: 0, streak: 0, best: 0, tokens: 0, results: {} },
-    settings: { sound: true, symbols: false, speed: 'normal', lang: hindi ? 'hi' : 'en', relax: false },
+    settings: { sound: true, music: true, symbols: false, speed: 'normal', lang: hindi ? 'hi' : 'en', relax: false },
   };
 }
 

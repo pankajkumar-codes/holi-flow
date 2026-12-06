@@ -9,6 +9,11 @@ export function setSoundEnabled(on: boolean): void {
   enabled = on;
 }
 
+/** The shared audio context, created on first use (after a tap, so browsers allow it). */
+export function audioContext(): AudioContext | null {
+  return ac();
+}
+
 function ac(): AudioContext | null {
   if (!enabled) return null;
   if (!ctx) {

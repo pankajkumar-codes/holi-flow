@@ -4,9 +4,13 @@ import { AlbumScene } from './game/AlbumScene';
 import { PlayScene } from './game/PlayScene';
 import { H, THEME, W } from './game/theme';
 import { startSync } from './game/account';
+import { initMusic, musicPlaying } from './game/music';
+import { load } from './game/storage';
 
 const start = () => {
   startSync();
+  const st = load().settings;
+  initMusic(st.sound && st.music);
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'app',
@@ -19,6 +23,7 @@ const start = () => {
   });
   // Handle for automated browser tests.
   (window as unknown as { __holi: Phaser.Game }).__holi = game;
+  (window as unknown as { __holiMusic: () => boolean }).__holiMusic = musicPlaying;
 };
 
 // Wait for the web font so canvas text does not render in a fallback first.
