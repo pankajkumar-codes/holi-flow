@@ -18,6 +18,7 @@ export interface CoachHost {
   laneRect(lane: number): Phaser.Geom.Rectangle | null;
   slotRect(): Phaser.Geom.Rectangle;
   legendRect(): Phaser.Geom.Rectangle | null;
+  balloonRect(): Phaser.Geom.Rectangle | null;
   cellRect(cell: number): Phaser.Geom.Rectangle;
   shooterRect(uid: number): Phaser.Geom.Rectangle | null;
   trackPoint(pos: number): { x: number; y: number };
@@ -89,6 +90,10 @@ export class Coach {
       const name = (c: number) => MASTER_PALETTE[h.keys[c]].name[this.lang()];
       const msg = this.t.cJodi.replace('{a}', name(m.a)).replace('{b}', name(m.b)).replace('{c}', name(m.result));
       this.push({ id: 'jodi', msg, target: () => h.legendRect(), spotlight: true, until: 'tap', pause: true });
+    }
+    const br = h.balloonRect();
+    if (br && !tipSeen('balloon')) {
+      this.push({ id: 'balloon', msg: this.t.cBalloon, target: () => br, spotlight: true, until: 'tap', pause: true });
     }
     if (h.level.clouds?.length && !tipSeen('cloud')) {
       const c = h.level.clouds[0];
