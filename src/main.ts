@@ -7,9 +7,11 @@ import { FestivalScene } from './game/FestivalScene';
 import { H, THEME, W } from './game/theme';
 import { startSync } from './game/account';
 import { initInstall, registerOffline } from './game/install';
+import { applyCvdPreview } from './game/cvdPreview';
 
 initInstall();
 registerOffline();
+applyCvdPreview();
 
 const start = () => {
   startSync();
