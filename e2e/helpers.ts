@@ -45,3 +45,20 @@ export async function waitForSheet(page: Page, timeout = 30_000): Promise<void> 
   await page.waitForFunction(() => (window as any).__holi.scene.getScene('play')?.endShown, undefined, { timeout });
   await page.waitForTimeout(600);
 }
+
+/**
+ * Waits for a condition on the play scene. On timeout, reports frame rate and game time,
+ * because on a CPU-only runner the game clock can run far slower than the wall clock.
+ */
+export async function waitForPlay(page: Page, what: string, fn: string, timeout = 30_000): Promise<void> {
+  try {
+    await page.waitForFunction(`(() => { const s = window.__holi.scene.getScene('play'); return !!(s && (${fn})); })()`, undefined, { timeout });
+  } catch (e) {
+    const info = await page.evaluate(() => {
+      const g = (window as any).__holi;
+      const s = g.scene.getScene('play');
+      return { levelIndex: s?.levelIndex, endShown: s?.endShown, gameTime: Math.round(s?.time?.now ?? -1), fps: Math.round(g.loop.actualFps), active: g.scene.getScenes(true).map((x: any) => x.scene.key) };
+    });
+    throw new Error(`timed out waiting for ${what}: ${JSON.stringify(info)}\n${e}`);
+  }
+}

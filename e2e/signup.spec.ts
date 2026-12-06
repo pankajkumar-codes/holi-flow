@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import levels from '../src/levels/levels.json' with { type: 'json' };
 import { solve } from '../src/core/solver';
 import type { LevelData } from '../src/core/types';
-import { autoplay, waitForEnd, waitForSheet } from './helpers';
+import { autoplay, waitForEnd, waitForPlay, waitForSheet } from './helpers';
 
 const LEVELS = levels as LevelData[];
 
@@ -58,7 +58,8 @@ test('asks to sign up after the 5th picture, signs in, then deletes the account'
   const signIn = calls.find((c) => c.path === '/api/auth/google');
   expect(signIn).toBeTruthy();
   // After the sheet closes, the next level starts; sign-up is not asked again.
-  await page.waitForFunction(() => (window as any).__holi.scene.getScene('play')?.levelIndex === 5, undefined, { timeout: 10_000 });
+  // The sheet closes 1.2 s later on the game clock, which runs slow on CPU-only runners.
+  await waitForPlay(page, 'level 6 to start', 's.levelIndex === 5');
   await expect(page.locator('#gsi')).toHaveCount(0);
 
   // Delete my account from Settings sends the session token and wipes local data.
