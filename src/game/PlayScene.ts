@@ -68,6 +68,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   private emitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private autoplay: Move[] = [];
   private cloudViews = new Map<number, Phaser.GameObjects.Container>();
+  private drumViews = new Map<number, Phaser.GameObjects.Graphics>();
   private coach!: Coach;
   private queueY = 1090;
   private legendBox: Phaser.Geom.Rectangle | null = null;
@@ -140,6 +141,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.testTickMs = 0;
     this.endShown = false;
     this.cloudViews.clear();
+    this.drumViews.clear();
     this.legendBox = null;
     this.sheetOpen = false;
     this.laneCards = [];
@@ -167,7 +169,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   startAutoplay(moves: Move[], opts: { tickMs?: number } = {}): void {
     this.testTickMs = opts.tickMs ?? 0;
     // Tests drive the game directly, so switch off every coaching pause.
-    for (const id of ['tut1', 'c9', 'block', 'full', 'last', 'stuck', 'jodi', 'cloud', 'toli', 'taps3', 'balloon']) markTip(id);
+    for (const id of ['tut1', 'c9', 'block', 'full', 'last', 'stuck', 'jodi', 'cloud', 'toli', 'drum', 'taps3', 'balloon']) markTip(id);
     this.coach.paused = false;
     this.autoplay = [...moves];
   }
@@ -359,19 +361,24 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       const cy = this.gy + Math.floor(i / width) * this.cs + this.cs / 2;
       const rect = this.add.rectangle(cx, cy, this.cs - gap, this.cs - gap, THEME.board);
       if (c >= 0) {
-        const hex = this.level.palette[c];
+        // A rain drum shows the colour it needs next (its base coat first).
+        const hex = this.level.palette[this.game2.painted[i] ? c : this.game2.wantAt(i)];
         if (this.game2.painted[i]) {
           rect.setFillStyle(hexToInt(hex));
           rect.setStrokeStyle(2, edgeFor(hex), 1);
         } else {
           rect.setFillStyle(hint(hex, 0.3));
           rect.setStrokeStyle(2, edgeFor(hex), 0.8);
+          // A drum that already has its base coat (e.g. after Undo) shows the base solid.
+          const base = this.level.drums?.find((d) => d.cell === i);
+          if (base && !this.game2.needsBase[i]) rect.setFillStyle(hexToInt(this.level.palette[base.base]));
         }
       }
       this.cells.push(rect);
     });
     this.symbolLayer = this.add.graphics();
     this.drawSymbols();
+    this.drawDrums();
     this.drawClouds();
   }
 
@@ -380,11 +387,34 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     if (!load().settings.symbols) return;
     this.level.pixels.forEach((c, i) => {
       if (c < 0) return;
-      const hex = this.level.palette[c];
-      const sym = MASTER_PALETTE[this.keys[c]].symbol;
       const painted = !!this.game2.painted[i];
+      // An unpainted rain drum shows the colour it needs next (its base coat first).
+      const want = painted ? c : this.game2.wantAt(i);
+      const hex = this.level.palette[want];
+      const sym = MASTER_PALETTE[this.keys[want]].symbol;
       drawSymbol(this.symbolLayer, sym, this.cells[i].x, this.cells[i].y, this.cs * 0.3, painted ? symbolInk(hex) : hexToInt(hex), painted ? 0.9 : 0.6);
     });
+  }
+
+  /**
+   * Rain drums: a double white frame (two coats) and a dot of the final colour. After the
+   * base coat the cell fills with the base colour and the dot stays until the final coat.
+   */
+  private drawDrums(): void {
+    for (const d of this.level.drums ?? []) {
+      if (this.game2.painted[d.cell]) continue;
+      const r = this.cells[d.cell];
+      const cs = this.cs;
+      const g = this.add.graphics().setDepth(4);
+      g.lineStyle(Math.max(1.5, cs * 0.07), 0xffffff, 0.95).strokeRect(r.x - cs * 0.36, r.y - cs * 0.36, cs * 0.72, cs * 0.72);
+      g.lineStyle(Math.max(1, cs * 0.05), THEME.ink, 0.55).strokeRect(r.x - cs * 0.26, r.y - cs * 0.26, cs * 0.52, cs * 0.52);
+      const finHex = this.level.palette[this.level.pixels[d.cell]];
+      const fin = hexToInt(finHex);
+      // Dark edge (not white) so light final colours like rice-white still show.
+      g.fillStyle(edgeFor(finHex), 1).fillCircle(r.x + cs * 0.24, r.y - cs * 0.24, cs * 0.17);
+      g.fillStyle(fin, 1).fillCircle(r.x + cs * 0.24, r.y - cs * 0.24, cs * 0.12);
+      this.drumViews.set(d.cell, g);
+    }
   }
 
   private drawClouds(): void {
@@ -893,7 +923,14 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     for (const e of events) {
       switch (e.type) {
         case 'hit': {
-          this.splashTo(e.fromPos, e.y * this.level.width + e.x, e.color);
+          const cell = e.y * this.level.width + e.x;
+          this.splashTo(e.fromPos, cell, e.color);
+          if (!e.base) {
+            // Final coat on a rain drum: the drum marks go.
+            const dv = this.drumViews.get(cell);
+            if (dv) this.time.delayedCall(70, () => dv.destroy());
+            this.drumViews.delete(cell);
+          }
           const v = this.shooters.get(e.uid);
           const s = this.game2.track.find((t) => t.uid === e.uid);
           if (v && s?.toli) {
