@@ -643,7 +643,9 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     const cell = this.cellAt(x, y);
     const cells = cell >= 0 ? this.game2.balloonCells(cell) : [];
     if (!cells.length) {
-      // Missed the picture (or a painted pixel): put the balloon away again.
+      // Missed the picture (or a painted pixel): put the balloon away again. An uncoated rain
+      // drum looks paintable, so say why nothing happened (the balloon is not spent).
+      if (cell >= 0 && this.game2.needsBase[cell]) this.toast(this.t.balloonDrum);
       this.balloonArmed = false;
       this.drawBalloonButton();
       return cell >= 0;
