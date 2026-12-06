@@ -19,6 +19,7 @@ import { submitDaily } from './api';
 import { track } from './telemetry';
 import { platform } from '../platform';
 import { openSettings } from './settingsSheet';
+import { buzz, reducedMotion } from './feel';
 
 const TICK_MS: Record<Speed, number> = { slow: 95, normal: 60, fast: 38 };
 /** Extra slow while the guided level is teaching, so the player can watch (QA2-3). */
@@ -538,6 +539,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.lastTap.set(lane, now);
     sfx.tap();
     if (this.game2.track.length >= this.game2.slots) {
+      buzz('blocked');
       this.tweens.add({ targets: card, x: card.x + 10, duration: 40, yoyo: true, repeat: 2 });
       this.tweens.add({ targets: this.slotLayer, alpha: 0.3, duration: 90, yoyo: true, repeat: 1 });
       return;
@@ -552,6 +554,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     const ev = this.game2.deploy(lane);
     if (!ev.length) return;
     this.moveLog.push({ tick, lane });
+    buzz('deploy');
     if (this.game2.deploys >= 3 && !tipSeen('taps3')) markTip('taps3');
     this.handleEvents(ev);
     this.renderLanes();
@@ -680,10 +683,12 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.time.delayedCall(70, () => {
       rect.setFillStyle(col);
       rect.setStrokeStyle(2, edgeFor(hex), 1);
-      rect.setScale(0.6);
-      this.tweens.add({ targets: rect, scale: 1, duration: 240, ease: 'Quad.Out' });
-      this.emitter.setParticleTint(col);
-      this.emitter.explode(6, rect.x, rect.y);
+      if (!reducedMotion()) {
+        rect.setScale(0.6);
+        this.tweens.add({ targets: rect, scale: 1, duration: 240, ease: 'Quad.Out' });
+        this.emitter.setParticleTint(col);
+        this.emitter.explode(6, rect.x, rect.y);
+      }
       if (load().settings.symbols) this.drawSymbols();
     });
     sfx.splash(0.85 + (color % 4) * 0.1);
@@ -711,10 +716,12 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     platform().gameplayStop();
     platform().happyTime();
     sfx.bloom();
+    buzz('win');
+    const still = reducedMotion();
     const cx = this.gx + (this.level.width * this.cs) / 2;
     const cy = this.gy + (this.level.height * this.cs) / 2;
     // Wait for the last paint pop to finish, then bloom from full size (QA2-7).
-    this.time.delayedCall(330, () => {
+    if (!still) this.time.delayedCall(330, () => {
       this.cells.forEach((r, i) => {
         if (this.level.pixels[i] < 0) return;
         this.tweens.killTweensOf(r);
@@ -723,7 +730,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
         this.tweens.add({ targets: r, scale: 1.15, duration: 120, yoyo: true, delay: d * 20 });
       });
     });
-    this.time.delayedCall(500, () => {
+    if (!still) this.time.delayedCall(500, () => {
       const pal = this.level.palette.filter((_, i) => this.level.pixels.includes(i));
       const R = (Math.max(this.level.width, this.level.height) * this.cs) / 2 + 30;
       for (let i = 0; i < 24; i++) {
@@ -740,6 +747,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     track('level_fail', { level: this.level.id, painted: this.cells.length - this.game2.remaining });
     platform().gameplayStop();
     sfx.fail();
+    buzz('lose');
     // Grey ✕ on each stuck pichkari.
     this.shooters.forEach((v) => {
       const g = this.add.graphics();
