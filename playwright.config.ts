@@ -9,6 +9,8 @@ export default defineConfig({
   // 'list' streams each result as it happens, so a cancelled run still shows progress.
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
+    // Service workers off by default so the offline cache can't leak between steps; e2e/offline.spec.ts turns them on.
+    serviceWorkers: 'block',
     baseURL: 'http://localhost:4173',
     // Use a locally installed Chrome when present (CHROME_PATH), else Playwright's own Chromium.
     launchOptions: process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {},
