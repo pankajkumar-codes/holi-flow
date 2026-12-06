@@ -86,9 +86,10 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
   segmented(y, [{ label: t.soundOff, value: 'off' }, { label: t.soundFx, value: 'fx' }, { label: t.soundAll, value: 'all' }], level, (v) => {
     st.sound = v !== 'off';
     st.music = v === 'all';
-    // Music first: it fades out on its own context, then effects switch off.
-    setMusic(st.sound && st.music);
+    // Turning on: effects first (music needs the audio context). Turning off: music
+    // fades on its own context either way.
     sfx.setSoundEnabled(st.sound);
+    setMusic(st.sound && st.music);
     save();
   });
   y += 110;
