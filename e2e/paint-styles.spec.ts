@@ -48,6 +48,9 @@ test('festival pictures paint their own way (lamps, petals, kolam) and keep colo
   expect(depths.marks).toBeGreaterThan(0);
   expect(depths.symbols).toBeGreaterThan(depths.marks);
   await page.screenshot({ path: 'test-results/paint-kolam-symbols.png' });
+  expect(errors).toEqual([]);
+  // Finish on the fast test clock.
+  await page.evaluate(() => ((window as any).__holi.scene.getScene('play').testTickMs = 4));
   expect(await waitForEnd(page)).toBe('won');
   expect(errors).toEqual([]);
 });
