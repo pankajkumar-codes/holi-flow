@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'e2e',
-  // Budget: 6 tests x 2 projects = 12 runs x 90 s x 2 attempts = 36 min worst case, inside the 40 min CI job.
+  // Budget (integration build only): every spec x 2 projects, run locally; CI runs per PR.
   timeout: 90_000,
   workers: process.env.CI ? 1 : undefined,
   retries: process.env.CI ? 1 : 0,

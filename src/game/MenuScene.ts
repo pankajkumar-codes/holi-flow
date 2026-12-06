@@ -8,6 +8,8 @@ import { CHAPTERS, LEVELS_PER_CHAPTER } from '../levels/plan';
 import { openSettings } from './settingsSheet';
 import type { LevelData } from '../core/types';
 import { dailyLevel, dailyNumber, liveStreak, msUntilNextDaily } from '../core/daily';
+import { online } from './api';
+import { joinFromLink } from './mohalla';
 
 /** Draw a level's picture into a box: painted, or a faint silhouette. */
 export function drawThumb(g: Phaser.GameObjects.Graphics, lvl: LevelData, cx: number, cy: number, box: number, painted: boolean, alpha = 1): void {
@@ -105,6 +107,10 @@ export class MenuScene extends Phaser.Scene {
         this.scene.start('play', { custom });
         return;
       }
+      // Opened from a mohalla invite link: join, then show today's board.
+      void joinFromLink().then((code) => {
+        if (code && this.sys.isActive()) this.scene.start('board', { day: dailyNumber(), tab: code });
+      });
       if (!Object.keys(s.completed).length && !s.tips.tut1) {
         this.scene.start('play', { index: 0 });
         return;
@@ -136,7 +142,14 @@ export class MenuScene extends Phaser.Scene {
     flame.fillStyle(0xffe111, 1).fillCircle(252, 320, 9);
     text(this, 282, 302, streak > 0 ? t.streak.replace('{n}', `${streak}`) : t.startStreak, streak > 0 ? 30 : 26, THEME.inkHex, '800').setOrigin(0, 0.5);
     text(this, 282, 336, t.tokens.replace('{n}', `${s.daily.tokens}`), 22, THEME.softHex, '600').setOrigin(0, 0.5);
-    if (doneToday) {
+    if (doneToday && online()) {
+      // Done today, with a backend: the main button opens today's board.
+      const ms = msUntilNextDaily();
+      const hh = Math.floor(ms / 3600000);
+      const mm = Math.floor((ms % 3600000) / 60000);
+      text(this, 500, 336, `✓ ${t.nextIn.replace('{t}', `${hh}:${String(mm).padStart(2, '0')}`)}`, 22, THEME.softHex, '700').setOrigin(0, 0.5);
+      button(this, 444, 392, 400, 76, t.board, () => this.scene.start('board', { day: today }), { size: 30 });
+    } else if (doneToday) {
       const ms = msUntilNextDaily();
       const hh = Math.floor(ms / 3600000);
       const mm = Math.floor((ms % 3600000) / 60000);
@@ -144,7 +157,7 @@ export class MenuScene extends Phaser.Scene {
     } else {
       button(this, 444, 392, 400, 76, t.playToday, () => this.scene.start('play', { daily: today }), { size: 30 });
     }
-    if (doneToday) {
+    if (doneToday && !online()) {
       const z = this.add.zone(360, 330, 640, 230).setInteractive({ useHandCursor: true });
       z.on('pointerdown', () => this.scene.start('play', { daily: today }));
     }

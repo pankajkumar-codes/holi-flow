@@ -15,8 +15,9 @@ import { drawSymbol, symbolInk } from './symbols';
 import { THEME, W, button, hexToInt, hint, text } from './theme';
 import { badge, darken, drawPichkari, edgeFor, pichkariSymbolAt, setBadge } from './draw';
 import { Coach, type CoachHost } from './coach';
-import { submitDaily } from './api';
+import { online, submitDaily } from './api';
 import { rewindLast } from '../core/rewind';
+import { social } from './mohalla';
 import { track } from './telemetry';
 import { platform } from '../platform';
 import { openSettings } from './settingsSheet';
@@ -962,7 +963,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     if (this.daily) {
       markDaily(this.daily, this.game2.tick);
       track('daily_complete', { day: this.daily, ticks: this.game2.tick });
-      void submitDaily(this.daily, this.moveLog).then((r) => {
+      void submitDaily(this.daily, this.moveLog, social().nickname).then((r) => {
         if (r) this.events.emit('daily-rank', r.rank);
       });
     } else if (!this.custom) this.earnedBalloon = markCompleted(this.level.id, this.game2.tick);
@@ -1059,7 +1060,12 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
         await copy();
       }));
       add(button(this, W / 2 + 135, top + 200, 250, 96, t.copy, copy, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
-      add(button(this, W / 2, top + 316, 520, 80, t.home, toMenu, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
+      if (online()) {
+        add(button(this, W / 2 - 135, top + 316, 250, 80, t.board, () => this.scene.start('board', { day: this.daily }), { fill: THEME.cardSunk, color: THEME.brandDarkHex, size: 26 }));
+        add(button(this, W / 2 + 135, top + 316, 250, 80, t.home, toMenu, { fill: THEME.cardSunk, color: THEME.inkHex, size: 26 }));
+      } else {
+        add(button(this, W / 2, top + 316, 520, 80, t.home, toMenu, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
+      }
       this.endPrimary = toMenu;
     } else if (won) {
       const secs = Math.round((this.game2.tick * TICK_MS.normal) / 1000);
