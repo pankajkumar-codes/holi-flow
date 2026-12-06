@@ -87,6 +87,8 @@ export class PaintFx {
       const { width, height } = scene.scale.gameSize;
       this.overlay = scene.add.renderTexture(0, 0, width, height).setOrigin(0, 0).setDepth(1);
       this.brush = scene.make.graphics({ x: 0, y: 0 }, false);
+      // Off the display list, so the scene won't destroy it: do it on shutdown (each restart).
+      scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.brush?.destroy());
     }
     this.emitter.setDepth(depth);
   }
