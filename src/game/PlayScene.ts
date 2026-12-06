@@ -1040,10 +1040,16 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       void submitDaily(this.daily, this.moveLog, social().nickname).then((r) => {
         if (r) this.events.emit('daily-rank', r.rank);
       });
-    } else if (!this.custom) this.earnedBalloon = markCompleted(this.level.id, this.game2.tick);
+    } else if (!this.custom) {
+      const chapter = this.level.chapter ?? 0;
+      const chapterLevels = LEVELS.filter((l) => (l.chapter ?? 0) === chapter);
+      const before = chapterLevels.every((l) => load().completed[l.id]);
+      this.earnedBalloon = markCompleted(this.level.id, this.game2.tick);
+      // A celebration moment for portals: finishing a whole chapter, not every picture.
+      if (!before && chapterLevels.every((l) => load().completed[l.id])) platform().happyTime();
+    }
     track('level_win', { level: this.level.id, ticks: this.game2.tick, deploys: this.game2.deploys });
     platform().gameplayStop();
-    platform().happyTime();
     sfx.bloom();
     buzz('win');
     const still = reducedMotion();
