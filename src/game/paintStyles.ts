@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 
 /**
  * Festival paint styles (spec, Holi mechanic 6). Most pictures splash gulaal powder; a few
@@ -88,7 +88,7 @@ export class PaintFx {
       this.overlay = scene.add.renderTexture(0, 0, width, height).setOrigin(0, 0).setDepth(1);
       this.brush = scene.make.graphics({ x: 0, y: 0 }, false);
       // Off the display list, so the scene won't destroy it: do it on shutdown (each restart).
-      scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.brush?.destroy());
+      scene.events.once('shutdown', () => this.brush?.destroy());
     }
     this.emitter.setDepth(depth);
   }
