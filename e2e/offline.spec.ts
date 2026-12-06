@@ -59,7 +59,12 @@ test('plays offline after the first visit, and Settings offers Install', async (
   const p = (await pos())!;
   await tapLogical(p.x, p.y);
   await expect
-    .poll(() => page.evaluate(() => (window as any).__holi.scene.getScene('menu').children.list.some((o: any) => o.list?.some((c: any) => c.type === 'Text' && /Installed/.test(c.text)))))
+    .poll(() =>
+      page.evaluate(() => {
+        const has = (list: any[]): boolean => list.some((o) => (o.type === 'Text' && /Installed/.test(o.text)) || (o.list && has(o.list)));
+        return has((window as any).__holi.scene.getScene('menu').children.list);
+      }),
+    )
     .toBe(true);
   await page.screenshot({ path: 'test-results/offline-install.png' });
   expect(errors).toEqual([]);
