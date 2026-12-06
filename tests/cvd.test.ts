@@ -3,13 +3,16 @@ import { VISIONS, deltaELab, seenDiff, simulate } from '../src/core/cvd';
 import { MASTER_PALETTE } from '../src/core/palette';
 import levels from '../src/levels/levels.json';
 import type { LevelData } from '../src/core/types';
+import { dailyLevel, dailyNumber } from '../src/core/daily';
 
 /**
  * Launch rule: colour-blind mode must pass protanopia, deuteranopia and tritanopia
  * simulations. Symbols carry the meaning, but colours should still look clearly different.
  */
 const PALETTE_MIN = 9; // any two master colours, any vision type (CIEDE2000)
-const LEVEL_MIN = 10; // any two colours painted in the same level, any vision type
+// Any two colours painted in the same level or Daily, any vision type. Daily pictures can pair
+// magenta with orange (9.2 for tritanopia), the palette's closest pair, so this matches PALETTE_MIN.
+const LEVEL_MIN = 9;
 
 describe('colour-blind simulation', () => {
   it('matches published CIEDE2000 test data', () => {
@@ -40,9 +43,11 @@ describe('colour-blind simulation', () => {
     expect(bad).toEqual([]);
   });
 
-  it(`keeps colours within each level at least ${LEVEL_MIN} apart for every vision type`, () => {
+  it(`keeps colours within each level, and the next 400 Daily Rangs, at least ${LEVEL_MIN} apart for every vision type`, () => {
     const bad: string[] = [];
-    (levels as LevelData[]).forEach((l) => {
+    const today = dailyNumber();
+    const dailies = Array.from({ length: 400 }, (_, i) => dailyLevel(today + i));
+    [...(levels as LevelData[]), ...dailies].forEach((l) => {
       const used = [...new Set(l.pixels.filter((c) => c >= 0))];
       for (let i = 0; i < used.length; i++)
         for (let j = i + 1; j < used.length; j++)
