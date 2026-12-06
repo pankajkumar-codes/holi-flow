@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "levels": "vite-node scripts/build-levels.ts",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "festivals": "vite-node scripts/build-festivals.ts"
   },
   "dependencies": {
     "phaser": "3.90.0"
