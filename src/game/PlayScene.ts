@@ -587,7 +587,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   /** Balloons are for normal levels after the basics; never on the Daily (fair leaderboard). */
   private get balloonsAllowed(): boolean {
-    return !this.daily && this.levelIndex >= BALLOON_FROM_LEVEL;
+    return !this.daily && !this.custom && this.levelIndex >= BALLOON_FROM_LEVEL;
   }
 
   private drawBalloonButton(): void {

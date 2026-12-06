@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { VISIONS, deltaELab, seenDiff, simulate } from '../src/core/cvd';
 import { MASTER_PALETTE } from '../src/core/palette';
 import levels from '../src/levels/levels.json';
+import festivals from '../src/levels/festivals.json';
 import type { LevelData } from '../src/core/types';
 import { dailyLevel, dailyNumber } from '../src/core/daily';
 
@@ -43,11 +44,11 @@ describe('colour-blind simulation', () => {
     expect(bad).toEqual([]);
   });
 
-  it(`keeps colours within each level, and the next 400 Daily Rangs, at least ${LEVEL_MIN} apart for every vision type`, () => {
+  it(`keeps colours within each level (festival packs too), and the next 400 Daily Rangs, at least ${LEVEL_MIN} apart for every vision type`, () => {
     const bad: string[] = [];
     const today = dailyNumber();
     const dailies = Array.from({ length: 400 }, (_, i) => dailyLevel(today + i));
-    [...(levels as LevelData[]), ...dailies].forEach((l) => {
+    [...(levels as LevelData[]), ...(festivals as LevelData[]), ...dailies].forEach((l) => {
       const used = [...new Set(l.pixels.filter((c) => c >= 0))];
       for (let i = 0; i < used.length; i++)
         for (let j = i + 1; j < used.length; j++)
