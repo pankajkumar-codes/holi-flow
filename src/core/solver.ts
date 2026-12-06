@@ -77,7 +77,7 @@ export function solve(level: LevelData, maxNodes = 200_000): SolveResult {
         const f = g.lanes[o.i][0];
         return arr.findIndex((p) => {
           const q = g.lanes[p.i][0];
-          return q.color === f.color && q.shots === f.shots && g.lanes[p.i].length === g.lanes[o.i].length;
+          return q.color === f.color && q.shots === f.shots && String(q.toli) === String(f.toli) && g.lanes[p.i].length === g.lanes[o.i].length;
         }) === idx;
       })
       .sort((a, b) => b.s - a.s);

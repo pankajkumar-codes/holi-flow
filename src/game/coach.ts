@@ -90,6 +90,7 @@ export class Coach {
       const msg = this.t.cJodi.replace('{a}', name(m.a)).replace('{b}', name(m.b)).replace('{c}', name(m.result));
       this.push({ id: 'jodi', msg, target: () => h.legendRect(), spotlight: true, until: 'tap', pause: true });
     }
+    this.toliTip();
     if (h.level.clouds?.length && !tipSeen('cloud')) {
       const c = h.level.clouds[0];
       this.push({ id: 'cloud', msg: this.t.cCloud, target: () => h.cellRect(c), spotlight: true, until: 'tap', pause: true });
@@ -122,10 +123,21 @@ export class Coach {
     return !this.current.spotlight && !this.tut;
   }
 
+  /** First time a toli pichkari reaches the front of a lane, point at it once. */
+  private toliQueued = false;
+  private toliTip(): void {
+    if (this.toliQueued || tipSeen('toli')) return;
+    const lane = this.host.game2.lanes.findIndex((l) => l[0]?.toli);
+    if (lane < 0) return;
+    this.toliQueued = true;
+    this.push({ id: 'toli', msg: this.t.cToli, target: () => this.host.laneRect(lane), spotlight: true, until: 'tap', pause: true });
+  }
+
   onDeploy(): void {
     this.idleSince = this.host.sceneRef.time.now;
     this.clearHand();
     const h = this.host;
+    this.toliTip();
     if (this.current?.until === 'action') {
       const done = this.current;
       this.dismiss();
