@@ -8,7 +8,7 @@ import { spotAt } from '../core/track';
 import { LEVELS, levelName } from './levels';
 import { STRINGS, type Strings } from './strings';
 import { openSignup, shouldAskSignup } from './signupSheet';
-import { load, markCompleted, markDaily, tipSeen, markTip, spendBalloon, BALLOON_FROM_LEVEL, type Speed } from './storage';
+import { load, markCompleted, markDaily, tipSeen, markTip, spendBalloon, refundBalloon, BALLOON_FROM_LEVEL, type Speed } from './storage';
 import { dailyLevel, liveStreak, shareText } from '../core/daily';
 import * as sfx from './audio';
 import { drawSymbol, symbolInk } from './symbols';
@@ -86,7 +86,6 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   balloonArmed = false;
   private earnedBalloon = false;
   private balloonBtn: Phaser.GameObjects.Container | null = null;
-  private balloonsUsed = 0;
   /** A level from the developer editor: no progress is saved and there is no "next". */
   private custom: LevelData | null = null;
 
@@ -138,7 +137,6 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.endSecondary = null;
     this.balloonArmed = false;
     this.balloonBtn = null;
-    this.balloonsUsed = 0;
     this.earnedBalloon = false;
   }
 
@@ -604,7 +602,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     }
     if (!spendBalloon()) return false;
     this.balloonArmed = false;
-    this.balloonsUsed++;
+    // Logged with the taps so Undo can replay (or take back) the throw.
+    this.moveLog.push({ tick: this.game2.tick, lane: -1, cell });
     track('balloon_used', { level: this.level.id, cells: cells.length });
     this.handleEvents(this.game2.balloon(cell));
     this.renderLanes();
@@ -946,8 +945,11 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   /** Rewind to just before the last pichkari went on, and keep playing from there. */
   private undoLast(): void {
-    if (this.daily || this.balloonsUsed) return; // Not on the Daily Rang: it would make undo-heavy runs rank like clean ones.
-    track('undo_used', { level: this.level.id, deploys: this.moveLog.length });
+    if (this.daily) return; // Not on the Daily Rang: it would make undo-heavy runs rank like clean ones.
+    const last = this.moveLog[this.moveLog.length - 1];
+    // Undoing a throw gives the balloon back.
+    if (last?.lane < 0) refundBalloon();
+    track('undo_used', { level: this.level.id, deploys: this.moveLog.length, balloon: last?.lane < 0 });
     this.scene.restart({ ...(this.custom ? { custom: this.custom } : { index: this.levelIndex }), undo: [...this.moveLog], relax: this.game2.relax });
   }
 
@@ -1083,8 +1085,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       tg.fillStyle(0xfff6c8, 1).fillRoundedRect(80, top + 170, 560, 64, 20);
       add(tg);
       add(text(this, W / 2, top + 202, t.c10, 24, THEME.inkHex, '700'));
-      // Undo replays pichkari taps only, so it is off once a balloon was thrown this attempt.
-      if (this.moveLog.length && !this.daily && !this.balloonsUsed) {
+      if (this.moveLog.length && !this.daily) {
         // Undo is the gentle way back in; starting over is still one tap away.
         add(button(this, W / 2 - 135, top + 320, 250, 96, t.undo, () => this.undoLast(), { size: 30 }));
         add(button(this, W / 2 + 135, top + 320, 250, 96, t.retry, () => this.restartSame(), { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));

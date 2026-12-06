@@ -12,6 +12,7 @@ Player-facing changes, newest first. One entry per pull request.
 - New booster from level 6: tap the balloon next to the back button, then tap the picture. It paints every pixel of that colour in the 3x3 around where it lands (and bursts gulaal there).
 - Shot counts stay exact: the same number of shots of that colour come out of the queue (back of the lanes first, then from pichkaris on the track).
 - You start with 3 and earn one for every 3rd new picture, up to 9. Not available on the Daily Rang, so the leaderboard stays fair.
+- **Undo last** works with balloons too: undoing a throw takes the paint back and returns the balloon; undoing a later pichkari keeps the balloon's paint.
 - One-time tip the first time balloons appear. New analytics event `balloon_used`.
 
 ### Vibration and calmer motion

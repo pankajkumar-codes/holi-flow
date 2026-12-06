@@ -36,7 +36,7 @@ test('asks to sign up after the 5th picture, signs in, then deletes the account'
     if (localStorage.getItem('seeded')) return;
     localStorage.setItem('seeded', '1');
     const completed = Object.fromEntries(ids.map((id) => [id, { bestTicks: 50, at: '' }]));
-    localStorage.setItem('holiflow.save.v1', JSON.stringify({ version: 1, completed, tips: { tut1: true, c9: true, taps3: true, block: true, full: true, last: true, stuck: true, jodi: true, cloud: true } }));
+    localStorage.setItem('holiflow.save.v1', JSON.stringify({ version: 1, completed, tips: { tut1: true, c9: true, taps3: true, block: true, full: true, last: true, stuck: true, jodi: true, cloud: true, balloon: true } }));
   }, LEVELS.slice(0, 4).map((l) => l.id));
   await page.goto('/');
   await page.waitForFunction(() => !!(window as any).__holi?.scene?.isActive);
