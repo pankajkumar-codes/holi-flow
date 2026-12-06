@@ -17,10 +17,12 @@ export function shouldAskSignup(): string | null {
 
 /** The "Saved!" confirmation shows once on the next screen after signing in. */
 let signedInToast = false;
-export function takeSignedInToast(): boolean {
-  const v = signedInToast;
+/** Shows "Saved!" on whichever screen comes next (level, home or chapter), then forgets it. */
+export function showSignedInToast(scene: Phaser.Scene): void {
+  if (!signedInToast) return;
   signedInToast = false;
-  return v;
+  const toast = text(scene, W / 2, 150, STRINGS[load().settings.lang].signedIn, 26, THEME.brandDarkHex, '700').setDepth(40);
+  scene.tweens.add({ targets: toast, alpha: 0, delay: 2500, duration: 400, onComplete: () => toast.destroy() });
 }
 
 /** Bottom sheet with Google's button and "Maybe later". onClose(signedIn). */

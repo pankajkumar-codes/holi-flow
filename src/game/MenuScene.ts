@@ -6,6 +6,7 @@ import * as sfx from './audio';
 import { THEME, W, button, hexToInt, text } from './theme';
 import { CHAPTERS, LEVELS_PER_CHAPTER } from '../levels/plan';
 import { openSettings } from './settingsSheet';
+import { showSignedInToast } from './signupSheet';
 import type { LevelData } from '../core/types';
 import { dailyLevel, dailyNumber, liveStreak, msUntilNextDaily } from '../core/daily';
 
@@ -178,6 +179,7 @@ export class MenuScene extends Phaser.Scene {
       });
     });
     navBar(this, 'home');
+    showSignedInToast(this);
   }
 }
 
@@ -242,5 +244,6 @@ export class ChapterScene extends Phaser.Scene {
         this.scene.start('play', { index: i });
       });
     });
+    showSignedInToast(this);
   }
 }

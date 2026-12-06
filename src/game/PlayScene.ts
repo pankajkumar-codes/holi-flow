@@ -7,7 +7,7 @@ import { MASTER_PALETTE } from '../core/palette';
 import { spotAt } from '../core/track';
 import { LEVELS, levelName } from './levels';
 import { STRINGS, type Strings } from './strings';
-import { openSignup, shouldAskSignup, takeSignedInToast } from './signupSheet';
+import { openSignup, showSignedInToast, shouldAskSignup } from './signupSheet';
 import { load, markCompleted, markDaily, tipSeen, markTip, type Speed } from './storage';
 import { dailyLevel, liveStreak, shareText } from '../core/daily';
 import * as sfx from './audio';
@@ -123,10 +123,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.cameras.main.setBackgroundColor(THEME.bg);
     this.layoutBoard();
     this.drawTopBar();
-    if (takeSignedInToast()) {
-      const toast = text(this, W / 2, 150, this.t.signedIn, 26, THEME.brandDarkHex, '700').setDepth(40);
-      this.tweens.add({ targets: toast, alpha: 0, delay: 2500, duration: 400, onComplete: () => toast.destroy() });
-    }
+    showSignedInToast(this);
     this.slotLayer = this.add.container(0, 0);
     this.drawMixLegend();
     this.queueY = this.legendBox ? 1110 : 1080;
