@@ -13,6 +13,8 @@ import { buildSightTable, perimeter } from './track';
  *    (one shot). If the cell is a mixed colour and a partner of the other mix colour sits
  *    right beside it on the track, the pair paints it together (one shot each). Then all
  *    pichkaris move one position clockwise. Empty pichkaris leave the track.
+ *  - A toli pichkari fires its colours in a fixed order: after each shot it switches to the
+ *    next colour in its list, then starts over.
  *  - Gulaal clouds hide a cell and block the line until a neighbouring cell is painted.
  *  - Won when every pixel is painted. Lost when a whole lap passes with no hit and the
  *    player cannot add anything (every slot full, or nothing left in the queue).
@@ -75,11 +77,15 @@ export class Game {
     if (!this.canDeploy(lane)) return [];
     const spec = this.lanes[lane].shift()!;
     const shooter: Shooter = { uid: this.nextUid++, color: spec.color, shots: spec.shots, pos: 0 };
+    if (spec.toli) {
+      shooter.toli = spec.toli;
+      shooter.fired = 0;
+    }
     this.track.push(shooter);
     this.deploys++;
     // A new pichkari is a new chance to hit: the no-hit lap starts over (QA-1).
     this.ticksSinceHit = 0;
-    return [{ type: 'deploy', uid: shooter.uid, lane, color: spec.color, shots: spec.shots }];
+    return [{ type: 'deploy', uid: shooter.uid, lane, color: spec.color, shots: spec.shots, ...(spec.toli ? { toli: spec.toli } : {}) }];
   }
 
   /** Cells in the line of sight from a track position, nearest first. */
@@ -136,10 +142,10 @@ export class Game {
       this.painted[cell] = 1;
       this.remaining--;
       newlyPainted.push(cell);
-      s.shots--;
+      spend(s);
       fired.add(s.uid);
       if (partner) {
-        partner.shots--;
+        spend(partner);
         fired.add(partner.uid);
       }
       events.push({
@@ -206,7 +212,13 @@ export class Game {
         if (!this.painted[c] && this.level.pixels[c] === color) out.push(c);
       }
     }
-    return out;
+    // Shots come only from plain pichkaris: taking one from a toli would break its colour
+    // rounds. So paint no more cells than plain shots of this colour are left (tapped cell first).
+    let spare = 0;
+    for (const l of this.lanes) for (const p of l) if (!p.toli && p.color === color) spare += p.shots;
+    for (const t of this.track) if (!t.toli && t.color === color) spare += t.shots;
+    out.sort((a, b) => (a === cell ? -1 : b === cell ? 1 : a - b));
+    return out.slice(0, spare);
   }
 
   /**
@@ -223,7 +235,7 @@ export class Game {
     for (let li = this.lanes.length - 1; li >= 0 && owe > 0; li--) {
       const lane = this.lanes[li];
       for (let k = lane.length - 1; k >= 0 && owe > 0; k--) {
-        if (lane[k].color !== color) continue;
+        if (lane[k].toli || lane[k].color !== color) continue;
         const take = Math.min(owe, lane[k].shots);
         lane[k].shots -= take;
         owe -= take;
@@ -232,7 +244,7 @@ export class Game {
     }
     for (const s of this.track) {
       if (owe <= 0) break;
-      if (s.color !== color) continue;
+      if (s.toli || s.color !== color) continue;
       const take = Math.min(owe, s.shots);
       s.shots -= take;
       owe -= take;
@@ -268,8 +280,10 @@ export class Game {
 
   /** Compact key describing the full state, for the solver's memo table. */
   stateKey(): string {
+    // Lanes are keyed by length only: their contents only ever change by shift(), so the
+    // length says exactly which pichkaris are left.
     const lanes = this.lanes.map((l) => l.length).join(',');
-    const track = this.track.map((s) => `${s.color}:${s.shots}@${s.pos}`).join(';');
+    const track = this.track.map((s) => `${s.color}${s.toli ? 't' + s.toli.join('.') : ''}:${s.shots}@${s.pos}`).join(';');
     let paint = '';
     for (let i = 0; i < this.painted.length; i += 8) {
       let b = 0;
@@ -284,10 +298,31 @@ export class Game {
     Object.assign(g, this);
     (g as { painted: Uint8Array }).painted = new Uint8Array(this.painted);
     (g as { clouded: Uint8Array }).clouded = new Uint8Array(this.clouded);
+    // Toli colour lists are never changed, so clones can share them.
     (g as { lanes: PichkariSpec[][] }).lanes = this.lanes.map((l) => l.map((p) => ({ ...p })));
     g.track = this.track.map((s) => ({ ...s }));
     return g;
   }
+}
+
+/** One shot used: a toli pichkari moves on to its next colour. */
+function spend(s: Shooter): void {
+  s.shots--;
+  if (s.toli) {
+    s.fired = (s.fired ?? 0) + 1;
+    s.color = s.toli[s.fired % s.toli.length];
+  }
+}
+
+/** Shots of each colour a pichkari carries (a toli spreads its shots over its colours in turn). */
+export function shotsByColor(p: PichkariSpec): Map<ColorId, number> {
+  const m = new Map<ColorId, number>();
+  if (!p.toli) return m.set(p.color, p.shots);
+  for (let i = 0; i < p.shots; i++) {
+    const c = p.toli[i % p.toli.length];
+    m.set(c, (m.get(c) ?? 0) + 1);
+  }
+  return m;
 }
 
 /** Shots each queue colour must carry: its own pixels plus every mixed pixel it helps make. */
@@ -322,7 +357,13 @@ export function validateLevelShape(level: LevelData): void {
   const have = new Map<number, number>();
   for (const lane of lanes) for (const p of lane) {
     if (p.shots <= 0) throw new Error(`${level.id}: pichkari with no shots`);
-    have.set(p.color, (have.get(p.color) ?? 0) + p.shots);
+    if (p.toli) {
+      const t = p.toli;
+      if (t.length < 2 || new Set(t).size !== t.length || p.color !== t[0] || p.shots % t.length !== 0) {
+        throw new Error(`${level.id}: bad toli pichkari ${JSON.stringify(p)}`);
+      }
+    }
+    for (const [c, n] of shotsByColor(p)) have.set(c, (have.get(c) ?? 0) + n);
   }
   for (const [c, n] of need) {
     if (have.get(c) !== n) throw new Error(`${level.id}: colour ${c} needs ${n} shots, queue has ${have.get(c) ?? 0}`);

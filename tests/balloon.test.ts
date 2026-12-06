@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Game } from '../src/core/engine';
+import { Game, shotsByColor } from '../src/core/engine';
 import type { LevelData } from '../src/core/types';
 import levels from '../src/levels/levels.json';
 
@@ -10,8 +10,13 @@ function balanced(g: Game): boolean {
   const need = new Map<number, number>();
   g.level.pixels.forEach((c, i) => c >= 0 && !g.painted[i] && need.set(c, (need.get(c) ?? 0) + 1));
   const have = new Map<number, number>();
-  for (const lane of g.lanes) for (const p of lane) have.set(p.color, (have.get(p.color) ?? 0) + p.shots);
-  for (const s of g.track) have.set(s.color, (have.get(s.color) ?? 0) + s.shots);
+  const add = (c: number, n: number) => have.set(c, (have.get(c) ?? 0) + n);
+  for (const lane of g.lanes) for (const p of lane) for (const [c, n] of shotsByColor(p)) add(c, n);
+  // A toli on the track continues its rounds from the colour it fires next.
+  for (const s of g.track) {
+    if (!s.toli) add(s.color, s.shots);
+    else for (let i = 0; i < s.shots; i++) add(s.toli[((s.fired ?? 0) + i) % s.toli.length], 1);
+  }
   for (const [c, n] of need) if (have.get(c) !== n) return false;
   for (const [c, n] of have) if (n !== (need.get(c) ?? 0)) return false;
   return true;
@@ -76,8 +81,20 @@ describe('water balloon', () => {
     expect(g.queued()).toBe(0);
   });
 
+  it('never takes shots from a toli pichkari, and paints only as many cells as plain shots allow', () => {
+    // 3x1: colours 0 0 1. Colour 0 has one plain shot and one inside a toli [1, 0].
+    const t: LevelData = { id: 't', name: 't', width: 3, height: 1, palette: ['#e0218a', '#ff9933'], pixels: [0, 0, 1], slots: 2, lanes: [[{ color: 0, shots: 1 }], [{ color: 1, shots: 2, toli: [1, 0] }]] };
+    const g = new Game(t);
+    expect(g.balloonCells(0)).toEqual([0]);
+    g.balloon(0);
+    expect(g.lanes[1][0]).toMatchObject({ shots: 2, toli: [1, 0] });
+    expect(balanced(g)).toBe(true);
+    expect(g.balloonCells(1)).toEqual([]); // the only colour-0 shot left is in the toli
+  });
+
   it('keeps shot counts exact on real levels at any point', () => {
-    for (const level of L.slice(5, 40)) {
+    // Includes the toli levels from 41 on.
+    for (const level of [...L.slice(5, 40), ...L.filter((l) => l.lanes.flat().some((p) => p.toli))]) {
       if (level.mixes?.length) continue;
       const g = new Game(level);
       let i = 0;

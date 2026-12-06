@@ -6,6 +6,11 @@ export type ColorId = number;
 export interface PichkariSpec {
   color: ColorId;
   shots: number;
+  /**
+   * Toli (group) pichkari: fires these colours in turn, one shot each, then starts over.
+   * `color` is always toli[0]. Shots must be a whole number of rounds.
+   */
+  toli?: ColorId[];
 }
 
 export interface LevelData {
@@ -49,12 +54,16 @@ export interface Shooter {
   shots: number;
   /** Position on the loop track, 0..perimeter-1, clockwise from the top-left. */
   pos: number;
+  /** Toli pichkari: its colour order. `color` is the colour it fires next. */
+  toli?: ColorId[];
+  /** Toli pichkari: shots fired so far. */
+  fired?: number;
 }
 
 export type GameStatus = 'playing' | 'won' | 'lost';
 
 export type GameEvent =
-  | { type: 'deploy'; uid: number; lane: number; color: ColorId; shots: number }
+  | { type: 'deploy'; uid: number; lane: number; color: ColorId; shots: number; toli?: ColorId[] }
   | { type: 'hit'; uid: number; x: number; y: number; color: ColorId; fromPos: number; partner?: number }
   | { type: 'cloud'; cell: number }
   | { type: 'balloon'; cell: number; cells: number[]; color: ColorId }

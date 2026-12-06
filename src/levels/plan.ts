@@ -24,6 +24,8 @@ export interface LevelPlan {
   minShots: number;
   maxShots: number;
   clouds: number;
+  /** One toli (three-colour) pichkari in the queue. */
+  toli?: boolean;
 }
 
 /** Where hand-drawn pictures go after chapter 1's opening ten. */
@@ -72,6 +74,8 @@ export function levelPlan(): LevelPlan[] {
       maxShots: breather ? 20 : n < 50 ? 16 : 14,
       // Gulaal clouds from level 26, on every other non-breather level.
       clouds: n >= 26 && !breather && n % 2 === 0 ? 0.06 + ramp * 0.06 : 0,
+      // Toli pichkaris from level 41 (the next idea after clouds), on about every third level.
+      toli: n >= 41 && !breather && n % 3 === 2,
     });
   }
   return plans;

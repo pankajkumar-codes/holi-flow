@@ -4,6 +4,11 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Toli pichkari
+- New mechanic from level 41: the toli (group) pichkari carries three colours and fires them in a fixed order, one shot each, then starts over. Its reservoir is drawn in three stripes with a ring on the colour that fires next; on the track-spaces bar it shows as a three-colour wedge. Colour-blind symbols appear on each stripe.
+- 15 levels (41, 44, 47 ... 98, every third non-breather level) now have one toli; every other level is unchanged. All are solver-proven winnable. Best times saved on those 15 levels were set on the old puzzle, so a new run may not beat them.
+- A one-time tip explains it the first time a toli reaches the front of a lane.
+
 ### Install as an app, play offline
 - Holi Flow can be installed to the home screen (web app manifest with icons, portrait, full screen). Settings shows an "Install app" button when the browser offers it; on iPhone Safari it shows the Share > Add to Home Screen steps instead.
 - After the first visit the whole game plays with no network: the build writes `sw.js`, which caches every built file. Any change to any file gives a new cache version, and page loads try the network first (falling back to the cached copy after 3 s) so updates show up right away. Not registered inside game-portal iframes. The leaderboard API and analytics are not cached.
