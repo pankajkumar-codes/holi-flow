@@ -19,6 +19,8 @@ describe('festival seasons', () => {
     expect(activeFestival(at('2027-01-15T12:00:00Z'))?.id).toBe('pongal');
     expect(activeFestival(at('2027-03-08T12:00:00Z'))?.id).toBe('eid');
     expect(activeFestival(at('2027-03-25T12:00:00Z'))?.id).toBe('holi');
+    expect(activeFestival(at('2028-03-10T12:00:00Z'))?.id).toBe('holi');
+    expect(activeFestival(at('2027-04-02T12:00:00Z'))).toBeNull();
     expect(activeFestival(at('2027-09-01T12:00:00Z'))?.id).toBe('onam');
     expect(activeFestival(at('2027-10-29T12:00:00Z'))?.id).toBe('diwali');
     expect(activeFestival(at('2027-06-15T12:00:00Z'))).toBeNull();
@@ -26,7 +28,7 @@ describe('festival seasons', () => {
   });
 
   it('never has two seasons on the same day', () => {
-    for (const y of [2026, 2027, 2028]) {
+    for (const y of [2026, 2027, 2028, 2029, 2030]) {
       for (let n = 0; n < 366; n++) {
         const t = new Date(Date.UTC(y, 0, 1) + n * 86400000);
         const on = FESTIVALS.filter((f) => f.on(y, t.getUTCMonth() + 1, t.getUTCDate()));

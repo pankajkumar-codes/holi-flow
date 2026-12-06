@@ -13,12 +13,25 @@ export interface Festival {
 
 /** Eid al-Fitr (approximate, moon sighting can shift it a day): month and day by year. */
 const EID: Record<number, [number, number]> = { 2026: [3, 20], 2027: [3, 10], 2028: [2, 27], 2029: [2, 14], 2030: [2, 4] };
+/** Holi (Dhulandi) by year. Both festivals move, so their windows come from these tables. */
+const HOLI: Record<number, [number, number]> = { 2026: [3, 4], 2027: [3, 22], 2028: [3, 11], 2029: [3, 1], 2030: [3, 20] };
 
 const dayOfYear = (y: number, m: number, d: number) => Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86400000);
 const fromDoy = (y: number, n: number) => {
   const t = new Date(Date.UTC(y, 0, 1) + n * 86400000);
   return { m: t.getUTCMonth() + 1, d: t.getUTCDate() };
 };
+/** Window around a date from a per-year table: `before` days ahead to `after` days after. */
+const around = (table: Record<number, [number, number]>, before: number, after: number) => ({
+  on: (y: number, m: number, d: number) => {
+    const e = table[y];
+    if (!e) return false;
+    const n = dayOfYear(y, m, d) - dayOfYear(y, e[0], e[1]);
+    return n >= -before && n <= after;
+  },
+  until: (y: number) => fromDoy(y, dayOfYear(y, ...(table[y] ?? [1, 1])) + after),
+});
+
 /** Window of fixed dates within one year, inclusive. */
 const window = (m1: number, d1: number, m2: number, d2: number) => ({
   on: (y: number, m: number, d: number) => {
@@ -30,18 +43,8 @@ const window = (m1: number, d1: number, m2: number, d2: number) => ({
 
 export const FESTIVALS: Festival[] = [
   { id: 'pongal', name: { en: 'Pongal', hi: 'पोंगल' }, ...window(1, 10, 1, 20) },
-  { id: 'holi', name: { en: 'Holi', hi: 'होली' }, ...window(2, 25, 3, 31) },
-  {
-    id: 'eid',
-    name: { en: 'Eid', hi: 'ईद' },
-    on: (y, m, d) => {
-      const e = EID[y];
-      if (!e) return false;
-      const n = dayOfYear(y, m, d) - dayOfYear(y, e[0], e[1]);
-      return n >= -3 && n <= 7;
-    },
-    until: (y) => fromDoy(y, dayOfYear(y, ...(EID[y] ?? [1, 1])) + 7),
-  },
+  { id: 'holi', name: { en: 'Holi', hi: 'होली' }, ...around(HOLI, 7, 3) },
+  { id: 'eid', name: { en: 'Eid', hi: 'ईद' }, ...around(EID, 3, 4) },
   { id: 'onam', name: { en: 'Onam', hi: 'ओणम' }, ...window(8, 20, 9, 20) },
   { id: 'diwali', name: { en: 'Diwali', hi: 'दिवाली' }, ...window(10, 10, 11, 20) },
   {
