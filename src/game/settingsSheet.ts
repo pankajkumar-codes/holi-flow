@@ -153,17 +153,29 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
   priv.setDepth(62);
   items.push(how, priv);
   if (offer) {
-    const note = text(scene, W / 2, y + 236, '', 22, THEME.brandDarkHex, '700').setDepth(62).setWordWrapWidth(W - 100).setAlign('center');
+    // The message shows as a card over the button row for a few seconds, so it fits
+    // however many settings rows sit above.
+    const rowY = y;
+    const note = (msg: string) => {
+      const label = text(scene, 0, 0, msg, 22, THEME.brandDarkHex, '700').setWordWrapWidth(W - 140).setAlign('center');
+      const h = Math.max(88, label.height + 32);
+      const bg = scene.add.graphics();
+      bg.fillStyle(0xfff6c8, 1).fillRoundedRect(-(W - 80) / 2, -h / 2, W - 80, h, 28);
+      bg.lineStyle(3, THEME.accent, 1).strokeRoundedRect(-(W - 80) / 2, -h / 2, W - 80, h, 28);
+      const card = scene.add.container(W / 2, rowY, [bg, label]).setDepth(66).setName('installNote');
+      all.add(card);
+      scene.tweens.add({ targets: card, alpha: 0, delay: 5000, duration: 300, onComplete: () => card.destroy() });
+    };
     const inst = button(scene, W / 2 + bx, y, bw, 80, t.installApp, async () => {
       if (offer === 'ios') {
-        note.setText(t.installIos);
+        note(t.installIos);
         return;
       }
-      if (await promptInstall()) note.setText(t.installed);
+      if (await promptInstall()) note(t.installed);
       inst.setVisible(false);
     }, { fill: THEME.accent, color: '#ffffff', size: 22 });
     inst.setDepth(62).setName('install');
-    items.push(note, inst);
+    items.push(inst);
   }
   // Delete needs a second tap to confirm (no browser dialogs).
   let armed = false;
