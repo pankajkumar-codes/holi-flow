@@ -11,6 +11,7 @@ npm test           # unit tests + every shipped level proven solvable
 npm run e2e        # Playwright: plays levels 1-3 at phone and desktop size
 npm run levels     # rebuild src/levels/levels.json from src/levels/pictures.ts
 npm run build      # production web build in dist/
+# Level editor (developer only): npm run dev, then open http://localhost:5173/editor.html
 ```
 
 ## Layout

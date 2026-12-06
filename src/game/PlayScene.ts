@@ -71,16 +71,19 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   private daily = 0;
   /** Every deploy, for server-side replay of Daily results. */
   private moveLog: Move[] = [];
+  /** A level from the developer editor: no progress is saved and there is no "next". */
+  private custom: LevelData | null = null;
 
   constructor() {
     super('play');
   }
 
-  init(data: { index?: number; daily?: number }): void {
+  init(data: { index?: number; daily?: number; custom?: LevelData }): void {
     this.daily = data.daily ?? 0;
-    // The daily counts as a late level for coaching purposes.
-    this.levelIndex = this.daily ? 999 : data.index ?? 0;
-    this.level = this.daily ? dailyLevel(this.daily) : LEVELS[this.levelIndex];
+    this.custom = data.custom ?? null;
+    // The daily and editor levels count as late levels for coaching purposes.
+    this.levelIndex = this.daily || this.custom ? 999 : data.index ?? 0;
+    this.level = this.custom ?? (this.daily ? dailyLevel(this.daily) : LEVELS[this.levelIndex]);
     this.game2 = new Game(this.level, { relax: load().settings.relax });
     this.keys = paletteKeys(this.level);
     this.shooters.clear();
@@ -401,8 +404,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       text(this, W / 2, 52, this.t.dailySub, 22, THEME.softHex, '600');
       text(this, W / 2, 92, `${this.t.daily} #${this.daily}`, 38, THEME.inkHex, '700');
     } else {
-      text(this, W / 2, 52, `${this.t.level} ${this.levelIndex + 1}`, 24, THEME.softHex, '600');
-      text(this, W / 2, 92, levelName(this.level, load().settings.lang), 38, THEME.inkHex, '700');
+      text(this, W / 2, 52, this.custom ? 'Editor play-test' : `${this.t.level} ${this.levelIndex + 1}`, 24, THEME.softHex, '600');
+      text(this, W / 2, 92, this.custom ? this.level.name : levelName(this.level, load().settings.lang), 38, THEME.inkHex, '700');
     }
     this.iconButton(568, 72, 'hint', () => {
       track('hint_used', { level: this.level.id });
@@ -690,12 +693,12 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   }
 
   private leave(): void {
-    if (this.daily) this.scene.start('menu');
+    if (this.daily || this.custom) this.scene.start('menu');
     else this.scene.start('chapter', { chapter: this.level.chapter ?? 0 });
   }
 
   private restartSame(): void {
-    this.scene.restart(this.daily ? { daily: this.daily } : { index: this.levelIndex });
+    this.scene.restart(this.custom ? { custom: this.custom } : this.daily ? { daily: this.daily } : { index: this.levelIndex });
   }
 
   private onWin(): void {
@@ -706,7 +709,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       void submitDaily(this.daily, this.moveLog).then((r) => {
         if (r) this.events.emit('daily-rank', r.rank);
       });
-    } else markCompleted(this.level.id, this.game2.tick);
+    } else if (!this.custom) markCompleted(this.level.id, this.game2.tick);
     track('level_win', { level: this.level.id, ticks: this.game2.tick, deploys: this.game2.deploys });
     platform().gameplayStop();
     platform().happyTime();
@@ -802,10 +805,10 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       const secs = Math.round((this.game2.tick * TICK_MS.normal) / 1000);
       add(text(this, W / 2, top + 52, t.won, 52, THEME.accentHex, '800'));
       add(text(this, W / 2, top + 100, `${t.wonSub} · ${this.game2.deploys} ${t.pichkaris} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 24, THEME.softHex, '600'));
-      const hasNext = this.levelIndex + 1 < LEVELS.length;
+      const hasNext = !this.custom && this.levelIndex + 1 < LEVELS.length;
       // Optional sign-up ask after the 5th (and 20th) picture, before moving on.
       const thenGo = (go: () => void) => () => {
-        const ask = shouldAskSignup();
+        const ask = this.custom ? null : shouldAskSignup();
         if (ask) openSignup(this, ask, go);
         else go();
       };
