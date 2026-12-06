@@ -8,7 +8,7 @@ import { spotAt } from '../core/track';
 import { LEVELS, levelName } from './levels';
 import { STRINGS, type Strings } from './strings';
 import { openSignup, shouldAskSignup } from './signupSheet';
-import { load, markCompleted, markDaily, tipSeen, markTip, type Speed } from './storage';
+import { load, markCompleted, markDaily, tipSeen, markTip, spendBalloon, BALLOON_FROM_LEVEL, type Speed } from './storage';
 import { dailyLevel, liveStreak, shareText } from '../core/daily';
 import * as sfx from './audio';
 import { drawSymbol, symbolInk } from './symbols';
@@ -82,6 +82,11 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   private undone = false;
   /** After Undo the track waits for the player's next tap, so they can think. */
   held = false;
+  /** Water balloon: armed means the next tap on the picture throws it. */
+  balloonArmed = false;
+  private earnedBalloon = false;
+  private balloonBtn: Phaser.GameObjects.Container | null = null;
+  private balloonsUsed = 0;
 
   constructor() {
     super('play');
@@ -128,6 +133,10 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.laneCards = [];
     this.endPrimary = null;
     this.endSecondary = null;
+    this.balloonArmed = false;
+    this.balloonBtn = null;
+    this.balloonsUsed = 0;
+    this.earnedBalloon = false;
   }
 
   get t(): Strings {
@@ -147,7 +156,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   startAutoplay(moves: Move[], opts: { tickMs?: number } = {}): void {
     this.testTickMs = opts.tickMs ?? 0;
     // Tests drive the game directly, so switch off every coaching pause.
-    for (const id of ['tut1', 'c9', 'block', 'full', 'last', 'stuck', 'jodi', 'cloud', 'taps3']) markTip(id);
+    for (const id of ['tut1', 'c9', 'block', 'full', 'last', 'stuck', 'jodi', 'cloud', 'taps3', 'balloon']) markTip(id);
     this.coach.paused = false;
     this.autoplay = [...moves];
   }
@@ -185,6 +194,10 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     else this.coach.onStart();
     this.bindKeys();
     if (!this.undone) track('level_start', { level: this.daily ? `daily-${this.daily}` : this.level.id });
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      // The top bar (where the balloon button itself sits) never throws or cancels.
+      if (this.balloonArmed && !this.ended && p.worldY > 140) this.throwBalloon(p.worldX, p.worldY);
+    });
     platform().gameplayStart();
     this.events.once('shutdown', () => {
       if (!this.ended) track('level_quit', { level: this.level.id, painted: this.cells.length - this.game2.remaining });
@@ -262,6 +275,10 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   cellRect(cell: number): Phaser.Geom.Rectangle {
     const r = this.cells[cell];
     return new Phaser.Geom.Rectangle(r.x - this.cs / 2, r.y - this.cs / 2, this.cs, this.cs);
+  }
+
+  balloonRect(): Phaser.Geom.Rectangle | null {
+    return this.balloonBtn ? new Phaser.Geom.Rectangle(152 - 40, 72 - 40, 80, 80) : null;
   }
 
   shooterRect(uid: number): Phaser.Geom.Rectangle | null {
@@ -499,6 +516,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       text(this, W / 2, 52, `${this.t.level} ${this.levelIndex + 1}`, 24, THEME.softHex, '600');
       text(this, W / 2, 92, levelName(this.level, load().settings.lang), 38, THEME.inkHex, '700');
     }
+    if (this.balloonsAllowed) this.drawBalloonButton();
     this.iconButton(568, 72, 'hint', () => {
       track('hint_used', { level: this.level.id });
       this.coach.showHand();
@@ -514,6 +532,107 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
         // Speed and sound apply live; the level carries on.
       });
     });
+  }
+
+  // ---------- water balloon ----------
+
+  /** Balloons are for normal levels after the basics; never on the Daily (fair leaderboard). */
+  private get balloonsAllowed(): boolean {
+    return !this.daily && this.levelIndex >= BALLOON_FROM_LEVEL;
+  }
+
+  private drawBalloonButton(): void {
+    this.balloonBtn?.destroy();
+    const n = load().balloons;
+    const x = 152;
+    const y = 72;
+    const g = this.add.graphics();
+    g.fillStyle(THEME.lip, 1).fillCircle(0, 4, 32);
+    g.fillStyle(this.balloonArmed ? 0xffe3f1 : 0xffffff, 1).fillCircle(0, 0, 32);
+    if (this.balloonArmed) g.lineStyle(4, THEME.accent, 1).strokeCircle(0, 0, 32);
+    // Balloon: round body, small knot, curly string, shine.
+    const col = n > 0 ? THEME.accent : THEME.trackEdge;
+    g.fillStyle(col, 1).fillEllipse(0, -4, 26, 30);
+    g.fillTriangle(-4, 13, 4, 13, 0, 8);
+    g.lineStyle(2, THEME.ink, 0.7).beginPath();
+    g.moveTo(0, 13);
+    g.lineTo(-3, 18);
+    g.lineTo(2, 22);
+    g.strokePath();
+    g.fillStyle(0xffffff, 0.7).fillEllipse(-5, -10, 6, 9);
+    const b = badge(this, 22, -22, n, 30);
+    const c = this.add.container(x, y, [g, b]).setSize(88, 88).setInteractive({ useHandCursor: true }).setDepth(25);
+    c.on('pointerdown', () => {
+      this.tweens.add({ targets: c, y: y + 3, duration: 60, yoyo: true });
+      this.toggleBalloon();
+    });
+    this.balloonBtn = c;
+  }
+
+  private toggleBalloon(): void {
+    if (this.ended || this.sheetOpen || this.coach.paused) return;
+    if (load().balloons <= 0) {
+      this.toast(this.t.balloonNone);
+      return;
+    }
+    this.balloonArmed = !this.balloonArmed;
+    if (this.balloonArmed) this.toast(this.t.balloonAim);
+    this.drawBalloonButton();
+  }
+
+  /** The picture cell under a screen point, or -1. */
+  private cellAt(x: number, y: number): number {
+    const cx = Math.floor((x - this.gx) / this.cs);
+    const cy = Math.floor((y - this.gy) / this.cs);
+    if (cx < 0 || cy < 0 || cx >= this.level.width || cy >= this.level.height) return -1;
+    return cy * this.level.width + cx;
+  }
+
+  /** Throw the armed balloon at the tapped cell. Returns true if the tap was used. */
+  private throwBalloon(x: number, y: number): boolean {
+    if (!this.balloonArmed) return false;
+    const cell = this.cellAt(x, y);
+    const cells = cell >= 0 ? this.game2.balloonCells(cell) : [];
+    if (!cells.length) {
+      // Missed the picture (or a painted pixel): put the balloon away again.
+      this.balloonArmed = false;
+      this.drawBalloonButton();
+      return cell >= 0;
+    }
+    if (!spendBalloon()) return false;
+    this.balloonArmed = false;
+    this.balloonsUsed++;
+    track('balloon_used', { level: this.level.id, cells: cells.length });
+    this.handleEvents(this.game2.balloon(cell));
+    this.renderLanes();
+    this.renderSlots();
+    this.drawBalloonButton();
+    return true;
+  }
+
+  /** Splash a balloon's cells from its centre. */
+  private burstBalloon(center: number, cells: number[], color: number): void {
+    const hex = this.level.palette[color];
+    const col = hexToInt(hex);
+    const c = this.cells[center];
+    sfx.splash(0.7);
+    const ring = this.add.circle(c.x, c.y, this.cs * 0.5, col, 0.35).setDepth(15);
+    this.tweens.add({ targets: ring, scale: 3.4, alpha: 0, duration: 260, ease: 'Quad.Out', onComplete: () => ring.destroy() });
+    for (const i of cells) {
+      const r = this.cells[i];
+      r.setFillStyle(col);
+      r.setStrokeStyle(2, edgeFor(hex), 1);
+      r.setScale(0.6);
+      this.tweens.add({ targets: r, scale: 1, duration: 240, ease: 'Back.Out' });
+      this.emitter.setParticleTint(col);
+      this.emitter.explode(5, r.x, r.y);
+    }
+    if (load().settings.symbols) this.drawSymbols();
+    // Shot badges on the track may have dropped.
+    for (const s of this.game2.track) {
+      const v = this.shooters.get(s.uid);
+      if (v) setBadge(v.badge, s.shots);
+    }
   }
 
   // ---------- slot bar ----------
@@ -640,6 +759,10 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   private onLaneTap(lane: number, card: Phaser.GameObjects.Container): void {
     if (this.ended || this.sheetOpen || !this.coach.allowsTap(lane)) return;
+    if (this.balloonArmed) {
+      this.balloonArmed = false;
+      this.drawBalloonButton();
+    }
     // A double tap counts once (QA-2).
     const now = this.time.now;
     if (now - (this.lastTap.get(lane) ?? -1e9) < 300) return;
@@ -746,6 +869,9 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
           this.coach.onHit();
           break;
         }
+        case 'balloon':
+          this.burstBalloon(e.cell, e.cells, e.color);
+          break;
         case 'cloud': {
           const c = this.cloudViews.get(e.cell);
           if (c) {
@@ -817,7 +943,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   /** Rewind to just before the last pichkari went on, and keep playing from there. */
   private undoLast(): void {
-    if (this.daily) return; // Not on the Daily Rang: it would make undo-heavy runs rank like clean ones.
+    if (this.daily || this.balloonsUsed) return; // Not on the Daily Rang: it would make undo-heavy runs rank like clean ones.
     track('undo_used', { level: this.level.id, deploys: this.moveLog.length });
     this.scene.restart({ index: this.levelIndex, undo: [...this.moveLog], relax: this.game2.relax });
   }
@@ -834,7 +960,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       void submitDaily(this.daily, this.moveLog).then((r) => {
         if (r) this.events.emit('daily-rank', r.rank);
       });
-    } else markCompleted(this.level.id, this.game2.tick);
+    } else this.earnedBalloon = markCompleted(this.level.id, this.game2.tick);
     track('level_win', { level: this.level.id, ticks: this.game2.tick, deploys: this.game2.deploys });
     platform().gameplayStop();
     platform().happyTime();
@@ -934,6 +1060,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       const secs = Math.round((this.game2.tick * TICK_MS.normal) / 1000);
       add(text(this, W / 2, top + 52, t.won, 52, THEME.accentHex, '800'));
       add(text(this, W / 2, top + 100, `${t.wonSub} · ${this.game2.deploys} ${t.pichkaris} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 24, THEME.softHex, '600'));
+      if (this.earnedBalloon) add(text(this, W / 2, top + 136, t.balloonEarned, 24, THEME.brandDarkHex, '800'));
       const hasNext = this.levelIndex + 1 < LEVELS.length;
       // Optional sign-up ask after the 5th (and 20th) picture, before moving on.
       const thenGo = (go: () => void) => () => {
@@ -953,7 +1080,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       tg.fillStyle(0xfff6c8, 1).fillRoundedRect(80, top + 170, 560, 64, 20);
       add(tg);
       add(text(this, W / 2, top + 202, t.c10, 24, THEME.inkHex, '700'));
-      if (this.moveLog.length && !this.daily) {
+      // Undo replays pichkari taps only, so it is off once a balloon was thrown this attempt.
+      if (this.moveLog.length && !this.daily && !this.balloonsUsed) {
         // Undo is the gentle way back in; starting over is still one tap away.
         add(button(this, W / 2 - 135, top + 320, 250, 96, t.undo, () => this.undoLast(), { size: 30 }));
         add(button(this, W / 2 + 135, top + 320, 250, 96, t.retry, () => this.restartSame(), { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
@@ -988,7 +1116,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       return;
     }
     this.coach.update(time);
-    if (this.coach.paused || this.sheetOpen || this.held) {
+    if (this.coach.paused || this.sheetOpen || this.held || this.balloonArmed) {
       this.placeShooters(Math.min(1, this.acc / tickMs));
       return;
     }

@@ -152,17 +152,7 @@ export class Game {
         ...(partner ? { partner: partner.uid } : {}),
       });
     }
-    // Painting a cell blows away gulaal on its four neighbours.
-    for (const cell of newlyPainted) {
-      const x = cell % this.width;
-      const n = [x > 0 ? cell - 1 : -1, x < this.width - 1 ? cell + 1 : -1, cell - this.width, cell + this.width];
-      for (const c of n) {
-        if (c >= 0 && c < this.clouded.length && this.clouded[c]) {
-          this.clouded[c] = 0;
-          events.push({ type: 'cloud', cell: c });
-        }
-      }
-    }
+    this.clearCloudsAround(newlyPainted, events);
     for (const s of this.track) s.pos = (s.pos + 1) % P;
     this.track = this.track.filter((s) => {
       if (s.shots > 0) return true;
@@ -182,6 +172,86 @@ export class Game {
     ) {
       this.status = 'lost';
       events.push({ type: 'lost' });
+    }
+    return events;
+  }
+
+  /** Painting a cell blows away gulaal on its four neighbours. */
+  private clearCloudsAround(cells: number[], events: GameEvent[]): void {
+    for (const cell of cells) {
+      const x = cell % this.width;
+      const n = [x > 0 ? cell - 1 : -1, x < this.width - 1 ? cell + 1 : -1, cell - this.width, cell + this.width];
+      for (const c of n) {
+        if (c >= 0 && c < this.clouded.length && this.clouded[c]) {
+          this.clouded[c] = 0;
+          events.push({ type: 'cloud', cell: c });
+        }
+      }
+    }
+  }
+
+  /** Cells a water balloon dropped on `cell` would paint: same colour, unpainted, in the 3x3 around it. */
+  balloonCells(cell: number): number[] {
+    const color = this.level.pixels[cell];
+    if (this.status !== 'playing' || color === undefined || color < 0 || this.painted[cell]) return [];
+    // Mixed colours are made by two pichkaris together; a balloon can't stand in for both.
+    if ((this.level.mixes ?? []).some((m) => m.result === color)) return [];
+    const cx = cell % this.width;
+    const cy = Math.floor(cell / this.width);
+    const out: number[] = [];
+    for (let y = cy - 1; y <= cy + 1; y++) {
+      for (let x = cx - 1; x <= cx + 1; x++) {
+        if (x < 0 || y < 0 || x >= this.width || y >= this.height) continue;
+        const c = y * this.width + x;
+        if (!this.painted[c] && this.level.pixels[c] === color) out.push(c);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Water balloon booster: paints every matching cell in the 3x3 around `cell` (clouds there
+   * burst too). Shot counts must stay exact, so the same number of shots of that colour come
+   * out of the queue, back of the lanes first, then from pichkaris on the track.
+   */
+  balloon(cell: number): GameEvent[] {
+    const cells = this.balloonCells(cell);
+    if (!cells.length) return [];
+    const color = this.level.pixels[cell];
+    const events: GameEvent[] = [{ type: 'balloon', cell, cells, color }];
+    let owe = cells.length;
+    for (let li = this.lanes.length - 1; li >= 0 && owe > 0; li--) {
+      const lane = this.lanes[li];
+      for (let k = lane.length - 1; k >= 0 && owe > 0; k--) {
+        if (lane[k].color !== color) continue;
+        const take = Math.min(owe, lane[k].shots);
+        lane[k].shots -= take;
+        owe -= take;
+        if (lane[k].shots === 0) lane.splice(k, 1);
+      }
+    }
+    for (const s of this.track) {
+      if (owe <= 0) break;
+      if (s.color !== color) continue;
+      const take = Math.min(owe, s.shots);
+      s.shots -= take;
+      owe -= take;
+    }
+    this.track = this.track.filter((s) => {
+      if (s.shots > 0) return true;
+      events.push({ type: 'empty', uid: s.uid });
+      return false;
+    });
+    for (const c of cells) {
+      this.painted[c] = 1;
+      this.clouded[c] = 0;
+      this.remaining--;
+    }
+    this.clearCloudsAround(cells, events);
+    this.ticksSinceHit = 0;
+    if (this.remaining === 0) {
+      this.status = 'won';
+      events.push({ type: 'won' });
     }
     return events;
   }

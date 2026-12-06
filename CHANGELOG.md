@@ -4,6 +4,12 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Water balloons
+- New booster from level 6: tap the balloon next to the back button, then tap the picture. It paints every pixel of that colour in the 3x3 around where it lands (and bursts gulaal there).
+- Shot counts stay exact: the same number of shots of that colour come out of the queue (back of the lanes first, then from pichkaris on the track).
+- You start with 3 and earn one for every 3rd new picture, up to 9. Not available on the Daily Rang, so the leaderboard stays fair.
+- One-time tip the first time balloons appear. New analytics event `balloon_used`.
+
 ### Vibration and calmer motion
 - Phones that can vibrate give a short buzz when a pichkari goes on, when the track is full, and on a win or a stuck level. A new Vibration switch in Settings turns it off (it only shows where the device can vibrate).
 - If your device asks for reduced motion, pixels no longer pop and the win ripple and splash particles are skipped.

@@ -9,10 +9,19 @@ export interface SaveData {
   daily: StreakState & { results: Record<number, number> };
   /** Coach tips already shown, by id. */
   tips: Record<string, true>;
+  /** Water balloons in hand (booster). */
+  balloons: number;
   settings: { sound: boolean; symbols: boolean; speed: Speed; lang: Lang; relax: boolean; vibration: boolean };
 }
 
 const KEY = 'holiflow.save.v1';
+
+/** Balloons: a few to start, one more for every few new pictures, capped so they stay special. */
+export const BALLOON_START = 3;
+export const BALLOON_EVERY = 3;
+export const BALLOON_MAX = 9;
+/** Level index (0-based) from which balloons can be used: after the basics are learned. */
+export const BALLOON_FROM_LEVEL = 5;
 
 function defaults(): SaveData {
   const hindi = typeof navigator !== 'undefined' && navigator.language?.startsWith('hi');
@@ -20,6 +29,7 @@ function defaults(): SaveData {
     version: 1,
     completed: {},
     tips: {},
+    balloons: BALLOON_START,
     daily: { lastDay: 0, streak: 0, best: 0, tokens: 0, results: {} },
     settings: { sound: true, symbols: false, speed: 'normal', lang: hindi ? 'hi' : 'en', relax: false, vibration: true },
   };
@@ -59,12 +69,28 @@ export function save(): void {
   }
 }
 
-export function markCompleted(levelId: string, ticks: number): void {
+/** Saves a finished picture. Returns true when this finish earned a water balloon. */
+export function markCompleted(levelId: string, ticks: number): boolean {
   const d = load();
   const prev = d.completed[levelId];
   if (!prev || ticks < prev.bestTicks) d.completed[levelId] = { bestTicks: ticks, at: new Date().toISOString() };
+  let earned = false;
+  if (!prev && Object.keys(d.completed).length % BALLOON_EVERY === 0 && d.balloons < BALLOON_MAX) {
+    d.balloons++;
+    earned = true;
+  }
   save();
   onProgress?.();
+  return earned;
+}
+
+/** Uses one balloon; false if there are none. */
+export function spendBalloon(): boolean {
+  const d = load();
+  if (d.balloons <= 0) return false;
+  d.balloons--;
+  save();
+  return true;
 }
 
 export function tipSeen(id: string): boolean {
