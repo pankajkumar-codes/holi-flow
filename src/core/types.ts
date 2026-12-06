@@ -35,6 +35,16 @@ export interface LevelData {
   chapter?: number;
   /** Gulaal clouds: these cells are hidden (and block the line) until a neighbour is painted. */
   clouds?: number[];
+  /**
+   * Rain drums: these cells need two coats, first `base`, then their own colour. Until the
+   * final coat lands the cell is unpainted and blocks the line like any other.
+   */
+  drums?: Drum[];
+}
+
+export interface Drum {
+  cell: number;
+  base: ColorId;
 }
 
 export interface MixRule {
@@ -55,7 +65,7 @@ export type GameStatus = 'playing' | 'won' | 'lost';
 
 export type GameEvent =
   | { type: 'deploy'; uid: number; lane: number; color: ColorId; shots: number }
-  | { type: 'hit'; uid: number; x: number; y: number; color: ColorId; fromPos: number; partner?: number }
+  | { type: 'hit'; uid: number; x: number; y: number; color: ColorId; fromPos: number; partner?: number; base?: true }
   | { type: 'cloud'; cell: number }
   | { type: 'empty'; uid: number }
   | { type: 'won' }

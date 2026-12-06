@@ -90,6 +90,10 @@ export class Coach {
       const msg = this.t.cJodi.replace('{a}', name(m.a)).replace('{b}', name(m.b)).replace('{c}', name(m.result));
       this.push({ id: 'jodi', msg, target: () => h.legendRect(), spotlight: true, until: 'tap', pause: true });
     }
+    if (h.level.drums?.length && !tipSeen('drum')) {
+      const d = h.level.drums[0].cell;
+      this.push({ id: 'drum', msg: this.t.cDrum, target: () => h.cellRect(d), spotlight: true, until: 'tap', pause: true });
+    }
     if (h.level.clouds?.length && !tipSeen('cloud')) {
       const c = h.level.clouds[0];
       this.push({ id: 'cloud', msg: this.t.cCloud, target: () => h.cellRect(c), spotlight: true, until: 'tap', pause: true });
