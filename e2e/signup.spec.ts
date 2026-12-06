@@ -59,7 +59,7 @@ test('asks to sign up after the 5th picture, signs in, then deletes the account'
   expect(signIn).toBeTruthy();
   // After the sheet closes, the next level starts; sign-up is not asked again.
   // The sheet closes 1.2 s later on the game clock, which runs slow on CPU-only runners.
-  await waitForPlay(page, 'level 6 to start', 's.levelIndex === 5');
+  await waitForPlay(page, 'level 6 to start', 's.levelIndex === 5', 30_000, errors);
   await expect(page.locator('#gsi')).toHaveCount(0);
 
   // Delete my account from Settings sends the session token and wipes local data.

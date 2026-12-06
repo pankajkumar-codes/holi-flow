@@ -50,15 +50,16 @@ export async function waitForSheet(page: Page, timeout = 30_000): Promise<void> 
  * Waits for a condition on the play scene. On timeout, reports frame rate and game time,
  * because on a CPU-only runner the game clock can run far slower than the wall clock.
  */
-export async function waitForPlay(page: Page, what: string, fn: string, timeout = 30_000): Promise<void> {
+export async function waitForPlay(page: Page, what: string, fn: string, timeout = 30_000, errors: string[] = []): Promise<void> {
   try {
     await page.waitForFunction(`(() => { const s = window.__holi.scene.getScene('play'); return !!(s && (${fn})); })()`, undefined, { timeout });
   } catch (e) {
     const info = await page.evaluate(() => {
       const g = (window as any).__holi;
       const s = g.scene.getScene('play');
-      return { levelIndex: s?.levelIndex, endShown: s?.endShown, gameTime: Math.round(s?.time?.now ?? -1), fps: Math.round(g.loop.actualFps), active: g.scene.getScenes(true).map((x: any) => x.scene.key) };
+      const texts = s?.children?.list?.filter((o: any) => o.type === 'Text' && o.visible && o.text).map((o: any) => o.text).slice(-8);
+      return { levelIndex: s?.levelIndex, endShown: s?.endShown, texts, gsi: document.querySelectorAll('#gsi').length, gameTime: Math.round(s?.time?.now ?? -1), fps: Math.round(g.loop.actualFps), active: g.scene.getScenes(true).map((x: any) => x.scene.key) };
     });
-    throw new Error(`timed out waiting for ${what}: ${JSON.stringify(info)}\n${e}`);
+    throw new Error(`timed out waiting for ${what}: ${JSON.stringify(info)} pageErrors=${JSON.stringify(errors)}\n${e}`);
   }
 }
