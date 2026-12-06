@@ -1,0 +1,117 @@
+/**
+ * Mohalla boards: a friends-only Daily Rang leaderboard joined by invite link. No account:
+ * the anonymous device id plus an optional nickname. Only shown when a backend is set.
+ */
+import { call, deviceId, online } from './api';
+
+const KEY = 'holiflow.social';
+
+export interface Social {
+  nickname: string;
+  /** Mohalla codes this device belongs to, newest first. */
+  groups: string[];
+}
+
+export interface BoardRow {
+  rank: number;
+  nickname: string;
+  ticks: number;
+}
+
+const CODE = /^[A-Z0-9]{6}$/;
+
+export function social(): Social {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    if (s && typeof s.nickname === 'string' && Array.isArray(s.groups)) return { nickname: s.nickname, groups: s.groups.filter((c: unknown) => typeof c === 'string' && CODE.test(c)) };
+  } catch {
+    /* blocked or corrupt */
+  }
+  return { nickname: '', groups: [] };
+}
+
+function saveSocial(s: Social): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/** Letters, digits, spaces and a few marks, 2-16 characters (the server cleans it again). */
+export function cleanNickname(raw: string): string {
+  return raw.replace(/[^\p{L}\p{M}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+}
+
+export function setNickname(raw: string): string {
+  const s = social();
+  s.nickname = cleanNickname(raw);
+  saveSocial(s);
+  return s.nickname;
+}
+
+function addGroup(code: string): void {
+  const s = social();
+  s.groups = [code, ...s.groups.filter((c) => c !== code)].slice(0, 5);
+  saveSocial(s);
+}
+
+export function leaveGroup(code: string): void {
+  const s = social();
+  s.groups = s.groups.filter((c) => c !== code);
+  saveSocial(s);
+}
+
+export async function createMohalla(): Promise<string | null> {
+  const r = await call<{ code: string }>('POST', '/api/groups', { deviceId: deviceId() });
+  if (!r || !CODE.test(r.code)) return null;
+  addGroup(r.code);
+  return r.code;
+}
+
+export async function joinMohalla(code: string): Promise<boolean> {
+  if (!CODE.test(code)) return false;
+  const r = await call<{ code: string }>('POST', `/api/groups/${code}/join`, { deviceId: deviceId() });
+  if (!r) return false;
+  addGroup(code);
+  return true;
+}
+
+export async function fetchBoard(day: number, group?: string): Promise<BoardRow[] | null> {
+  const q = group ? `?group=${group}` : '';
+  const r = await call<{ rows: BoardRow[] }>('GET', `/api/daily/${day}/board${q}`);
+  return r ? r.rows : null;
+}
+
+/** The invite link for a mohalla: this page with ?mohalla=CODE. */
+export function inviteLink(code: string): string {
+  const u = new URL(location.href);
+  u.search = `?mohalla=${code}`;
+  u.hash = '';
+  return u.toString();
+}
+
+/** Join from an invite link once, then tidy the address bar. Returns the code joined, if any. */
+export async function joinFromLink(): Promise<string | null> {
+  if (!online()) return null;
+  let code: string | null = null;
+  try {
+    code = new URLSearchParams(location.search).get('mohalla')?.toUpperCase() ?? null;
+  } catch {
+    return null;
+  }
+  if (!code || !CODE.test(code)) return null;
+  const ok = await joinMohalla(code);
+  try {
+    history.replaceState(null, '', location.pathname);
+  } catch {
+    /* sandboxed frame */
+  }
+  return ok ? code : null;
+}
+
+/** Ticks to m:ss at normal speed (60 ms a tick), the same clock the share card uses. */
+export function boardTime(ticks: number): string {
+  const secs = Math.round((ticks * 60) / 1000);
+  return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+}

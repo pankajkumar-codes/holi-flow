@@ -50,7 +50,7 @@ export async function call<T>(method: string, path: string, body?: unknown, toke
 }
 
 export function submitDaily(day: number, moves: Move[], nickname?: string) {
-  return call<{ ticks: number; rank: number }>('POST', `/api/daily/${day}/result`, { deviceId: deviceId(), nickname, moves });
+  return call<{ ticks: number; rank: number }>('POST', `/api/daily/${day}/result`, { deviceId: deviceId(), nickname: nickname || undefined, moves });
 }
 
 /** Deletes this device's rows, and the whole account when a session token is given. */

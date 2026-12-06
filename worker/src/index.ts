@@ -77,7 +77,7 @@ const CODE = /^[A-HJ-NP-Z2-9]{6}$/;
 
 function cleanNickname(n: unknown): string | null {
   if (typeof n !== 'string') return null;
-  const s = n.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 20);
+  const s = n.replace(/[^\p{L}\p{M}\p{N} _.-]/gu, '').trim().slice(0, 20);
   return s || null;
 }
 

@@ -46,6 +46,13 @@ describe('worker API', () => {
     expect(board.rows[0].nickname).toBe('Pinky b');
   });
 
+  it('keeps Hindi nicknames whole (vowel signs are marks, not junk)', async () => {
+    const e = env();
+    await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(9), nickname: 'राधा', moves });
+    const board = (await (await get(e, `/api/daily/${DAY}/board`)).json()) as { rows: { nickname: string }[] };
+    expect(board.rows[0].nickname).toBe('राधा');
+  });
+
   it('rejects moves that do not finish the picture', async () => {
     const r = await post(env(), `/api/daily/${DAY}/result`, { deviceId: dev(2), moves: moves.slice(0, 1) });
     expect(r.status).toBe(422);

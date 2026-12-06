@@ -1,0 +1,54 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/** Fake backend: a world board, mohalla create/join, and the mohalla's own board. */
+async function mockBoards(page: Page, calls: string[]) {
+  await page.route('https://api.holi.test/**', async (r) => {
+    const req = r.request();
+    const u = new URL(req.url());
+    calls.push(`${req.method()} ${u.pathname}${u.search}`);
+    let body: unknown = { ok: true };
+    if (u.pathname.endsWith('/board')) {
+      body = u.searchParams.get('group')
+        ? { rows: [{ rank: 1, nickname: 'Chotu', ticks: 900 }, { rank: 2, nickname: 'राधा', ticks: 1200 }] }
+        : { rows: [{ rank: 1, nickname: 'Speedy', ticks: 600 }] };
+    } else if (u.pathname === '/api/groups') body = { code: 'NEWG23' };
+    else if (u.pathname.endsWith('/join')) body = { code: u.pathname.split('/')[3] };
+    await r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+  });
+}
+
+const seen = { version: 1, completed: { 'c1-00': { bestTicks: 50, at: '' } }, tips: { tut1: true, c9: true, taps3: true, block: true, full: true, last: true, stuck: true, jodi: true, cloud: true } };
+
+test('an invite link joins a mohalla; the world board starts a new one', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const calls: string[] = [];
+  await mockBoards(page, calls);
+  await page.addInitScript((save) => localStorage.setItem('holiflow.save.v1', JSON.stringify(save)), seen);
+  await page.goto('/?mohalla=ABC234');
+  await page.waitForFunction(() => (window as any).__holi?.scene?.isActive('board'));
+  expect(calls).toContain('POST /api/groups/ABC234/join');
+  await expect.poll(() => calls.some((c) => c.includes('/board?group=ABC234'))).toBe(true);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('holiflow.social')!).groups)).toEqual(['ABC234']);
+  // The invite code is tidied out of the address bar.
+  expect(new URL(page.url()).search).toBe('');
+  await page.locator('#nickname').fill('Pinky');
+  await page.locator('#nickname').press('Enter');
+  await page.locator('#nickname').blur();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('holiflow.social')!).nickname)).toBe('Pinky');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `test-results/mohalla-board-${test.info().project.name}.png` });
+
+  // Then start a new mohalla from the world board.
+  await page.evaluate(() => (window as any).__holi.scene.getScene('board').scene.restart({ day: 5, tab: 'world' }));
+  await page.waitForFunction(() => (window as any).__holi.scene.isActive('board'));
+  await expect.poll(() => calls.includes('GET /api/daily/5/board')).toBe(true);
+  const box = (await page.locator('canvas').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + (1050 / 1280) * box.height);
+  await expect.poll(() => calls.includes('POST /api/groups')).toBe(true);
+  await expect.poll(() => calls.includes('GET /api/daily/5/board?group=NEWG23')).toBe(true);
+  // Leaving the board removes the nickname field from the page.
+  await page.evaluate(() => (window as any).__holi.scene.getScene('board').scene.start('menu'));
+  await expect(page.locator('#nickname')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
