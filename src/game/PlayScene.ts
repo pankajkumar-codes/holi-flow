@@ -81,12 +81,13 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     super('play');
   }
 
-  init(data: { index?: number; daily?: number; undo?: Move[] }): void {
+  init(data: { index?: number; daily?: number; undo?: Move[]; relax?: boolean }): void {
     this.daily = data.daily ?? 0;
     // The daily counts as a late level for coaching purposes.
     this.levelIndex = this.daily ? 999 : data.index ?? 0;
     this.level = this.daily ? dailyLevel(this.daily) : LEVELS[this.levelIndex];
-    const relax = load().settings.relax;
+    // Undo keeps the rules this attempt started with, even if Relax was switched since.
+    const relax = data.undo ? !!data.relax : load().settings.relax;
     this.game2 = new Game(this.level, { relax });
     this.moveLog = [];
     this.undone = false;
@@ -102,7 +103,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
           this.held = true;
         }
       } catch {
-        /* log did not fit (should not happen): fall back to a fresh start */
+        // Log did not fit (should not happen): fall back to a fresh start, and say so.
+        track('undo_failed', { level: this.level.id, deploys: data.undo.length });
       }
     }
     this.keys = paletteKeys(this.level);
@@ -163,10 +165,16 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.coach = new Coach(this);
     if (this.undone) {
       this.toast(this.t.undoneToast);
-      this.input.once('pointerdown', () => (this.held = false));
+      // Any tap on the board or queue carries on; the top-bar buttons do not.
+      const release = (p: Phaser.Input.Pointer) => {
+        if (p.worldY < 140) return;
+        this.held = false;
+        this.input.off('pointerdown', release);
+      };
+      this.input.on('pointerdown', release);
     }
     else this.coach.onStart();
-    track('level_start', { level: this.daily ? `daily-${this.daily}` : this.level.id });
+    if (!this.undone) track('level_start', { level: this.daily ? `daily-${this.daily}` : this.level.id });
     platform().gameplayStart();
     this.events.once('shutdown', () => {
       if (!this.ended) track('level_quit', { level: this.level.id, painted: this.cells.length - this.game2.remaining });
@@ -738,8 +746,9 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   /** Rewind to just before the last pichkari went on, and keep playing from there. */
   private undoLast(): void {
-    track('undo_used', { level: this.daily ? `daily-${this.daily}` : this.level.id, deploys: this.moveLog.length });
-    this.scene.restart(this.daily ? { daily: this.daily, undo: [...this.moveLog] } : { index: this.levelIndex, undo: [...this.moveLog] });
+    if (this.daily) return; // Not on the Daily Rang: it would make undo-heavy runs rank like clean ones.
+    track('undo_used', { level: this.level.id, deploys: this.moveLog.length });
+    this.scene.restart({ index: this.levelIndex, undo: [...this.moveLog], relax: this.game2.relax });
   }
 
   private restartSame(): void {
@@ -866,7 +875,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       tg.fillStyle(0xfff6c8, 1).fillRoundedRect(80, top + 170, 560, 64, 20);
       add(tg);
       add(text(this, W / 2, top + 202, t.c10, 24, THEME.inkHex, '700'));
-      if (this.moveLog.length) {
+      if (this.moveLog.length && !this.daily) {
         // Undo is the gentle way back in; starting over is still one tap away.
         add(button(this, W / 2 - 135, top + 320, 250, 96, t.undo, () => this.undoLast(), { size: 30 }));
         add(button(this, W / 2 + 135, top + 320, 250, 96, t.retry, () => this.restartSame(), { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));

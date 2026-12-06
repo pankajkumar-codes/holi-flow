@@ -61,3 +61,22 @@ test('Undo on the Stuck sheet rewinds one pichkari and play goes on', async ({ p
   await waitForPlay(page, 'play resumes', `s.game2.tick > ${state.tick} || s.game2.status !== 'playing'`, 30_000, errors);
   expect(errors).toEqual([]);
 });
+
+test('the Daily Rang Stuck sheet has no Undo', async ({ page }) => {
+  const { dailyLevel } = await import('../src/core/daily');
+  await page.addInitScript(() => {
+    if (localStorage.getItem('seeded')) return;
+    localStorage.setItem('seeded', '1');
+    localStorage.setItem('holiflow.save.v1', JSON.stringify({ version: 1, completed: {}, tips: { tut1: true, c9: true, taps3: true, block: true, full: true, last: true, stuck: true, jodi: true, cloud: true } }));
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => !!(window as any).__holi?.scene?.isActive);
+  const n = 5;
+  await autoplay(page, { daily: n }, losingMoves(dailyLevel(n)));
+  expect(await waitForEnd(page)).toBe('lost');
+  await waitForSheet(page);
+  const texts: string[] = await page.evaluate(() =>
+    (window as any).__holi.scene.getScene('play').children.list.flatMap((o: any) => [o, ...(o.list ?? [])]).flatMap((o: any) => [o, ...(o.list ?? [])]).filter((o: any) => o.type === 'Text').map((o: any) => o.text));
+  expect(texts).toContain('Try again');
+  expect(texts).not.toContain('Undo last');
+});

@@ -11,7 +11,7 @@ const HOST = (import.meta.env.VITE_POSTHOG_HOST as string | undefined) ?? 'https
 /** Analytics-only id, separate from the backend device id. */
 export const AID = 'holiflow.aid';
 
-export type EventName = 'level_start' | 'level_win' | 'level_fail' | 'level_quit' | 'daily_complete' | 'tutorial_skip' | 'hint_used' | 'undo_used' | 'signup_prompt' | 'signup_done' | 'signup_later';
+export type EventName = 'level_start' | 'level_win' | 'level_fail' | 'level_quit' | 'daily_complete' | 'tutorial_skip' | 'hint_used' | 'undo_used' | 'undo_failed' | 'signup_prompt' | 'signup_done' | 'signup_later';
 
 export function track(event: EventName, props: Record<string, string | number | boolean> = {}): void {
   if (!KEY) return;
