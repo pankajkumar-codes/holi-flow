@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { precacheList, swSource } from '../build/offline';
+import { contentVersion, precacheList, swSource } from '../build/offline';
 import { isIosSafari, isStandalone } from '../src/game/install';
 import manifest from '../public/manifest.webmanifest?raw';
 import { existsSync } from 'node:fs';
@@ -10,14 +10,24 @@ describe('offline cache', () => {
     expect(list).toEqual(['./', 'assets/index-abc.js', 'favicon.svg', 'icons/icon-192.png', 'index.html']);
   });
 
-  it('changes the cache version whenever a file name changes', () => {
-    const v = (src: string) => /VERSION = '([0-9a-f]+)'/.exec(src)?.[1];
-    const a = swSource(['./', 'assets/index-aaa.js']);
-    const b = swSource(['./', 'assets/index-bbb.js']);
-    expect(v(a)).toMatch(/^[0-9a-f]{12}$/);
-    expect(v(a)).not.toBe(v(b));
-    expect(a).toContain('["./","assets/index-aaa.js"]');
-    expect(a).not.toContain('__FILES__');
+  it('changes the cache version when a file is renamed or only its contents change', () => {
+    const b = (t: string) => new TextEncoder().encode(t);
+    const base = contentVersion([{ name: 'manifest.webmanifest', bytes: b('{"name":"Holi Flow"}') }, { name: 'index.html', bytes: b('<html>') }]);
+    expect(base).toMatch(/^[0-9a-f]{12}$/);
+    // Same files in another order: same version.
+    expect(contentVersion([{ name: 'index.html', bytes: b('<html>') }, { name: 'manifest.webmanifest', bytes: b('{"name":"Holi Flow"}') }])).toBe(base);
+    // Same names, edited manifest: new version.
+    expect(contentVersion([{ name: 'manifest.webmanifest', bytes: b('{"name":"Holi Flow!"}') }, { name: 'index.html', bytes: b('<html>') }])).not.toBe(base);
+    // Renamed file: new version.
+    expect(contentVersion([{ name: 'app.webmanifest', bytes: b('{"name":"Holi Flow"}') }, { name: 'index.html', bytes: b('<html>') }])).not.toBe(base);
+  });
+
+  it('writes the file list and version into the worker', () => {
+    const src = swSource(['./', 'assets/index-aaa.js'], 'abcdef123456');
+    expect(src).toContain("VERSION = 'abcdef123456'");
+    expect(src).toContain('["./","assets/index-aaa.js"]');
+    expect(src).not.toContain('__FILES__');
+    expect(src).toContain("cache: 'reload'");
   });
 });
 

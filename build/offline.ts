@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { Plugin } from 'vite';
 
@@ -10,17 +10,19 @@ import type { Plugin } from 'vite';
  * Vite puts a content hash in every bundle name, so a new release replaces the old cache.
  */
 export function offlinePlugin(): Plugin {
-  let publicDir = '';
+  let outDir = '';
   return {
     name: 'holi-offline',
     apply: 'build',
     configResolved(c) {
-      publicDir = c.publicDir;
+      outDir = c.build.outDir.startsWith('/') ? c.build.outDir : join(c.root, c.build.outDir);
     },
-    generateBundle(_opts, bundle) {
-      // index.html is written after this hook runs, so name it here.
-      const files = precacheList([...Object.keys(bundle), 'index.html'], publicDir ? listFiles(publicDir) : []);
-      this.emitFile({ type: 'asset', fileName: 'sw.js', source: swSource(files) });
+    // After everything (index.html included) is on disk, so the version can hash real contents.
+    closeBundle() {
+      const names = listFiles(outDir);
+      const files = precacheList(names, []);
+      const version = contentVersion(files.filter((f) => f !== './').map((f) => ({ name: f, bytes: readFileSync(join(outDir, f)) })));
+      writeFileSync(join(outDir, 'sw.js'), swSource(files, version));
     },
   };
 }
@@ -44,15 +46,27 @@ export function precacheList(bundleFiles: string[], publicFiles: string[]): stri
   return ['./', ...[...new Set([...bundleFiles, ...publicFiles])].filter(keep).sort()];
 }
 
-/** The service worker's source, with the file list and a version made from it. */
-export function swSource(files: string[]): string {
-  const version = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 12);
+/**
+ * Cache version from every file's name and contents, so editing any file (even a public one
+ * that keeps its name, like the manifest or an icon) gives players a fresh cache.
+ */
+export function contentVersion(entries: { name: string; bytes: Uint8Array }[]): string {
+  const h = createHash('sha256');
+  for (const e of [...entries].sort((a, b) => (a.name < b.name ? -1 : 1))) h.update(e.name).update('\0').update(e.bytes).update('\0');
+  return h.digest('hex').slice(0, 12);
+}
+
+/** The service worker's source, with the file list and cache version filled in. */
+export function swSource(files: string[], version: string): string {
   return SW.replace('__VERSION__', version).replace('__FILES__', JSON.stringify(files));
 }
 
 // Plain JS, runs in the service worker. Cache first for the game's own files; network first
 // for page loads (so a new release shows as soon as there is network), falling back to the
-// cached page offline; fonts are kept in their own cache. Other origins (the leaderboard
+// cached page offline or after 3 s on a very slow network; fonts are kept in their own cache.
+// skipWaiting + clients.claim are safe only because the game is one bundle with no dynamic
+// import(): an open old page never needs a file that the new cache dropped. Revisit this if
+// code splitting is ever added. Other origins (the leaderboard
 // API, analytics) are not touched, so they behave exactly as without a service worker.
 const SW = `/* Holi Flow offline cache. Generated at build time by build/offline.ts. */
 const VERSION = '__VERSION__';
@@ -63,7 +77,12 @@ const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const at = (f) => new URL(f, self.registration.scope).href;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map(at))).then(() => self.skipWaiting()));
+  // cache: 'reload' skips the HTTP cache, so a stale index.html can't be precached.
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(FILES.map((f) => new Request(at(f), { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (e) => {
@@ -80,10 +99,28 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
     if (req.mode === 'navigate') {
+      const cached = () =>
+        caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: true, ignoreVary: true }).then((hit) => hit || c.match(at('./'))));
       e.respondWith(
-        fetch(req).catch(() =>
-          caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: true, ignoreVary: true }).then((hit) => hit || c.match(at('./')))),
-        ),
+        new Promise((resolve) => {
+          let done = false;
+          const finish = (res) => {
+            if (!done && res) {
+              done = true;
+              resolve(res);
+            }
+          };
+          const timer = setTimeout(() => cached().then(finish), 3000);
+          fetch(req)
+            .then((res) => {
+              clearTimeout(timer);
+              finish(res);
+            })
+            .catch(() => {
+              clearTimeout(timer);
+              cached().then((hit) => finish(hit || Response.error()));
+            });
+        }),
       );
       return;
     }

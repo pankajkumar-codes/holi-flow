@@ -61,7 +61,17 @@ export async function promptInstall(): Promise<boolean> {
  */
 export function registerOffline(win: Window = window): void {
   if (!import.meta.env.PROD || !('serviceWorker' in win.navigator) || !win.isSecureContext) return;
+  // Inside a game portal's iframe the portal owns caching; don't install a worker on its origin.
+  if (inFrame(win)) return;
   const go = () => win.navigator.serviceWorker.register('./sw.js').catch(() => {});
   if (win.document.readyState === 'complete') go();
   else win.addEventListener('load', go, { once: true });
+}
+
+function inFrame(win: Window): boolean {
+  try {
+    return win.self !== win.top;
+  } catch {
+    return true;
+  }
 }
