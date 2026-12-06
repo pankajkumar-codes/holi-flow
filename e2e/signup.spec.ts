@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import levels from '../src/levels/levels.json' with { type: 'json' };
 import { solve } from '../src/core/solver';
 import type { LevelData } from '../src/core/types';
+import { autoplay, waitForEnd, waitForPlay, waitForSheet } from './helpers';
 
 const LEVELS = levels as LevelData[];
 
@@ -40,19 +41,9 @@ test('asks to sign up after the 5th picture, signs in, then deletes the account'
   await page.goto('/');
   await page.waitForFunction(() => !!(window as any).__holi?.scene?.isActive);
   const moves = solve(LEVELS[4]).moves;
-  await page.evaluate((moves) => {
-    const g = (window as any).__holi;
-    g.scene.getScenes(true).forEach((s: any) => g.scene.stop(s.scene.key));
-    g.scene.start('play', { index: 4 });
-    const tryStart = () => {
-      const s = g.scene.getScene('play');
-      if (s?.sys?.isActive() && s.game2) s.startAutoplay(moves);
-      else setTimeout(tryStart, 20);
-    };
-    tryStart();
-  }, moves);
-  await page.waitForFunction(() => (window as any).__holi.scene.getScene('play')?.game2?.status === 'won', undefined, { timeout: 90_000 });
-  await page.waitForTimeout(1500);
+  await autoplay(page, { index: 4 }, moves);
+  expect(await waitForEnd(page)).toBe('won');
+  await waitForSheet(page);
   // Tap "Next" on the win sheet (logical 360,1050 on the 720x1280 canvas).
   const tapLogical = async (x: number, y: number) => {
     const box = (await page.locator('canvas').boundingBox())!;
@@ -67,7 +58,8 @@ test('asks to sign up after the 5th picture, signs in, then deletes the account'
   const signIn = calls.find((c) => c.path === '/api/auth/google');
   expect(signIn).toBeTruthy();
   // After the sheet closes, the next level starts; sign-up is not asked again.
-  await page.waitForFunction(() => (window as any).__holi.scene.getScene('play')?.levelIndex === 5, undefined, { timeout: 10_000 });
+  // The sheet closes 1.2 s later on the game clock, which runs slow on CPU-only runners.
+  await waitForPlay(page, 'level 6 to start', 's.levelIndex === 5', 30_000, errors);
   await expect(page.locator('#gsi')).toHaveCount(0);
 
   // Delete my account from Settings sends the session token and wipes local data.

@@ -2,7 +2,12 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 120_000,
+  // Budget: 6 tests x 90 s x 2 attempts = 18 min worst case, inside the 30 min CI job.
+  timeout: 90_000,
+  workers: process.env.CI ? 1 : undefined,
+  retries: process.env.CI ? 1 : 0,
+  // 'list' streams each result as it happens, so a cancelled run still shows progress.
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: 'http://localhost:4173',
     // Use a locally installed Chrome when present (CHROME_PATH), else Playwright's own Chromium.
