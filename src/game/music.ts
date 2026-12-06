@@ -42,7 +42,12 @@ export function stepsBetween(startTime: number, from: number, to: number): { ste
 
 const VOLUME = 0.22;
 let wanted = false;
+/** Has the player tapped or pressed a key yet? Browsers block audio until then. */
+let gestured = false;
+/** The context the loop runs on, kept from begin() so end() can fade even after Sound is off. */
+let actx: AudioContext | null = null;
 let master: GainNode | null = null;
+let clickBuf: AudioBuffer | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
 let startTime = 0;
 let scheduledTo = 0;
@@ -76,12 +81,15 @@ function play(c: AudioContext, out: AudioNode, bol: Bol, t: number, accent: numb
     }
   }
   if (v.click) {
-    const len = Math.floor(c.sampleRate * 0.03);
-    const buf = c.createBuffer(1, len, c.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    if (!clickBuf) {
+      // One short decaying noise burst, reused for every click.
+      const len = Math.floor(c.sampleRate * 0.03);
+      clickBuf = c.createBuffer(1, len, c.sampleRate);
+      const d = clickBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    }
     const src = c.createBufferSource();
-    src.buffer = buf;
+    src.buffer = clickBuf;
     const f = c.createBiquadFilter();
     f.type = 'highpass';
     f.frequency.value = 2500;
@@ -93,7 +101,7 @@ function play(c: AudioContext, out: AudioNode, bol: Bol, t: number, accent: numb
 }
 
 function tick(): void {
-  const c = audioContext();
+  const c = actx;
   if (!c || !master) return;
   const ahead = c.currentTime + 0.25;
   for (const { step, time } of stepsBetween(startTime, Math.max(scheduledTo, c.currentTime), ahead)) {
@@ -108,9 +116,10 @@ function tick(): void {
 }
 
 function begin(): void {
-  if (timer || !wanted || document.hidden) return;
+  if (timer || !wanted || !gestured || document.hidden) return;
   const c = audioContext();
   if (!c) return;
+  actx = c;
   master = c.createGain();
   master.gain.setValueAtTime(0, c.currentTime);
   master.gain.linearRampToValueAtTime(VOLUME, c.currentTime + 1.5);
@@ -124,7 +133,7 @@ function begin(): void {
 function end(): void {
   if (timer) clearInterval(timer);
   timer = null;
-  const c = audioContext();
+  const c = actx;
   const m = master;
   master = null;
   if (c && m) {
@@ -133,6 +142,21 @@ function end(): void {
     m.gain.linearRampToValueAtTime(0, c.currentTime + 0.3);
     setTimeout(() => m.disconnect(), 400);
   }
+}
+
+/** Tests only: reset module state between cases. */
+export function resetMusicForTests(): void {
+  if (timer) clearInterval(timer);
+  timer = null;
+  wanted = false;
+  gestured = false;
+  actx = null;
+  master = null;
+}
+
+/** Tests only: pretend the first tap happened. */
+export function markGestureForTests(): void {
+  gestured = true;
 }
 
 /** Is the loop running right now? */
@@ -156,6 +180,7 @@ export function initMusic(on: boolean): void {
   const first = () => {
     window.removeEventListener('pointerdown', first);
     window.removeEventListener('keydown', first);
+    gestured = true;
     begin();
   };
   window.addEventListener('pointerdown', first);
