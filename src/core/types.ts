@@ -35,6 +35,8 @@ export interface LevelData {
   chapter?: number;
   /** Gulaal clouds: these cells are hidden (and block the line) until a neighbour is painted. */
   clouds?: number[];
+  /** Festival pack id (festival pictures only); picks the paint style, e.g. lamps for Diwali. */
+  festival?: string;
 }
 
 export interface MixRule {

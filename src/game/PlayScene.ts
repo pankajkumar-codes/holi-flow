@@ -19,6 +19,7 @@ import { submitDaily } from './api';
 import { track } from './telemetry';
 import { platform } from '../platform';
 import { openSettings } from './settingsSheet';
+import { PaintFx, paintStyle } from './paintStyles';
 
 const TICK_MS: Record<Speed, number> = { slow: 95, normal: 60, fast: 38 };
 /** Extra slow while the guided level is teaching, so the player can watch (QA2-3). */
@@ -59,6 +60,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   private pending: number | null = null;
   private ended = false;
   private emitter!: Phaser.GameObjects.Particles.ParticleEmitter;
+  /** Festival paint style (lamps, kolam lines, petals) or plain powder. */
+  paintFx!: PaintFx;
   private autoplay: Move[] = [];
   private cloudViews = new Map<number, Phaser.GameObjects.Container>();
   private coach!: Coach;
@@ -135,6 +138,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       emitting: false,
     });
     this.emitter.setDepth(20);
+    this.paintFx = new PaintFx(this, paintStyle(this.level), 20);
     this.renderSlots();
     this.renderLanes();
     this.coach = new Coach(this);
@@ -682,8 +686,10 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       rect.setStrokeStyle(2, edgeFor(hex), 1);
       rect.setScale(0.6);
       this.tweens.add({ targets: rect, scale: 1, duration: 240, ease: 'Quad.Out' });
-      this.emitter.setParticleTint(col);
-      this.emitter.explode(6, rect.x, rect.y);
+      if (!this.paintFx.burst(rect.x, rect.y, this.cs, col)) {
+        this.emitter.setParticleTint(col);
+        this.emitter.explode(6, rect.x, rect.y);
+      }
       if (load().settings.symbols) this.drawSymbols();
     });
     sfx.splash(0.85 + (color % 4) * 0.1);
