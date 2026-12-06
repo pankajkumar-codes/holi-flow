@@ -81,7 +81,8 @@ export class PaintFx {
         tint: 0xffffff,
         emitting: false,
       });
-      this.overlay = scene.add.graphics().setDepth(1); // over the cells, under clouds and pichkaris
+      // Over the cells, under the colour-blind symbols (2), clouds (5) and pichkaris (10).
+      this.overlay = scene.add.graphics().setDepth(1);
     }
     this.emitter.setDepth(depth);
   }
@@ -101,9 +102,19 @@ export class PaintFx {
       this.emitter.explode(3, x, y - size * 0.2);
     } else {
       this.emitter.explode(4, x, y);
-      this.drawKolam(x, y, size);
+      this.mark(x, y, size);
     }
     return true;
+  }
+
+  /** Draws the style's lasting mark (kolam only) on an already-painted cell, with no burst. */
+  mark(x: number, y: number, size: number): void {
+    if (this.style === 'kolam') this.drawKolam(x, y, size);
+  }
+
+  /** Depth of the lasting marks, for tests (they must stay under the symbols). */
+  get markDepth(): number {
+    return this.overlay?.depth ?? -1;
   }
 
   /** A kolam motif: four rice-flour dots and a loop through them. */
@@ -117,8 +128,4 @@ export class PaintFx {
     g.strokeCircle(x, y, r * 1.1);
   }
 
-  /** Clears kept marks (the kolam lines), e.g. before an Undo redraws the board. */
-  clear(): void {
-    this.overlay?.clear();
-  }
 }

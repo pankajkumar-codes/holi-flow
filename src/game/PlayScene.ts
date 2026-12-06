@@ -252,7 +252,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       }
       this.cells.push(rect);
     });
-    this.symbolLayer = this.add.graphics();
+    // Colour-blind symbols stay on top of every paint mark (the kolam lines sit at depth 1).
+    this.symbolLayer = this.add.graphics().setDepth(2);
     this.drawSymbols();
     this.drawClouds();
   }
