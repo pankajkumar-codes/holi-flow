@@ -372,11 +372,12 @@ export class Coach {
     for (const cell of line) {
       if (g.painted[cell]) continue;
       if (front < 0) {
-        if (this.host.level.pixels[cell] === color) return null;
+        // wantAt: a rain drum waiting for its base coat wants the base colour.
+        if (g.wantAt(cell) === color) return null;
         front = cell;
         continue;
       }
-      if (this.host.level.pixels[cell] === color && !g.clouded[cell]) return { front, hidden: cell };
+      if (g.wantAt(cell) === color && !g.clouded[cell]) return { front, hidden: cell };
     }
     return null;
   }

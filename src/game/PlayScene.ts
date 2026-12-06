@@ -248,6 +248,9 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
         const hex = this.level.palette[this.game2.wantAt(i)];
         rect.setFillStyle(hint(hex, 0.3));
         rect.setStrokeStyle(2, edgeFor(hex), 0.8);
+        // A drum that already has its base coat (e.g. a resumed game) shows the base solid.
+        const base = this.level.drums?.find((d) => d.cell === i);
+        if (base && !this.game2.needsBase[i] && !this.game2.painted[i]) rect.setFillStyle(hexToInt(this.level.palette[base.base]));
       }
       this.cells.push(rect);
     });
@@ -277,6 +280,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
    */
   private drawDrums(): void {
     for (const d of this.level.drums ?? []) {
+      if (this.game2.painted[d.cell]) continue;
       const r = this.cells[d.cell];
       const cs = this.cs;
       const g = this.add.graphics().setDepth(4);
