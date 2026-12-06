@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeFestival, FESTIVALS, istDate } from '../src/core/festivals';
+import { activeFestival, DIWALI, EID, FESTIVALS, HOLI, istDate, ONAM } from '../src/core/festivals';
 import { FESTIVAL_PICTURES } from '../src/levels/festivalPictures';
 import festivalLevels from '../src/levels/festivals.json';
 import { replay, solve } from '../src/core/solver';
@@ -21,7 +21,9 @@ describe('festival seasons', () => {
     expect(activeFestival(at('2027-03-25T12:00:00Z'))?.id).toBe('holi');
     expect(activeFestival(at('2028-03-10T12:00:00Z'))?.id).toBe('holi');
     expect(activeFestival(at('2027-04-02T12:00:00Z'))).toBeNull();
-    expect(activeFestival(at('2027-09-01T12:00:00Z'))?.id).toBe('onam');
+    expect(activeFestival(at('2027-09-05T12:00:00Z'))?.id).toBe('onam');
+    expect(activeFestival(at('2027-08-25T12:00:00Z'))).toBeNull();
+    expect(activeFestival(at('2027-10-15T12:00:00Z'))).toBeNull();
     expect(activeFestival(at('2027-10-29T12:00:00Z'))?.id).toBe('diwali');
     expect(activeFestival(at('2027-06-15T12:00:00Z'))).toBeNull();
     expect(activeFestival(at('2027-01-08T12:00:00Z'))).toBeNull();
@@ -49,5 +51,10 @@ describe('festival seasons', () => {
         expect(replay(lvl!, solve(lvl!).moves).status, p.id).toBe('won');
       }
     }
+  });
+
+  it('has Holi, Eid, Onam and Diwali dates for this year and the next two', () => {
+    const y = new Date().getFullYear();
+    for (const t of [HOLI, EID, ONAM, DIWALI]) for (const yr of [y, y + 1, y + 2]) expect(t[yr], `year ${yr}`).toBeDefined();
   });
 });

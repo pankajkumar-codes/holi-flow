@@ -12,9 +12,14 @@ export interface Festival {
 }
 
 /** Eid al-Fitr (approximate, moon sighting can shift it a day): month and day by year. */
-const EID: Record<number, [number, number]> = { 2026: [3, 20], 2027: [3, 10], 2028: [2, 27], 2029: [2, 14], 2030: [2, 4] };
+export const EID: Record<number, [number, number]> = { 2026: [3, 20], 2027: [3, 10], 2028: [2, 27], 2029: [2, 14], 2030: [2, 4] };
 /** Holi (Dhulandi) by year. Both festivals move, so their windows come from these tables. */
-const HOLI: Record<number, [number, number]> = { 2026: [3, 4], 2027: [3, 22], 2028: [3, 11], 2029: [3, 1], 2030: [3, 20] };
+export const HOLI: Record<number, [number, number]> = { 2026: [3, 4], 2027: [3, 22], 2028: [3, 11], 2029: [3, 1], 2030: [3, 20] };
+
+/** Thiruvonam (main Onam day) by year. */
+export const ONAM: Record<number, [number, number]> = { 2026: [8, 26], 2027: [9, 12], 2028: [9, 1], 2029: [8, 22], 2030: [9, 9] };
+/** Diwali (Lakshmi Puja) by year. */
+export const DIWALI: Record<number, [number, number]> = { 2026: [11, 8], 2027: [10, 29], 2028: [10, 17], 2029: [11, 5], 2030: [10, 26] };
 
 const dayOfYear = (y: number, m: number, d: number) => Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86400000);
 const fromDoy = (y: number, n: number) => {
@@ -45,8 +50,8 @@ export const FESTIVALS: Festival[] = [
   { id: 'pongal', name: { en: 'Pongal', hi: 'पोंगल' }, ...window(1, 10, 1, 20) },
   { id: 'holi', name: { en: 'Holi', hi: 'होली' }, ...around(HOLI, 7, 3) },
   { id: 'eid', name: { en: 'Eid', hi: 'ईद' }, ...around(EID, 3, 4) },
-  { id: 'onam', name: { en: 'Onam', hi: 'ओणम' }, ...window(8, 20, 9, 20) },
-  { id: 'diwali', name: { en: 'Diwali', hi: 'दिवाली' }, ...window(10, 10, 11, 20) },
+  { id: 'onam', name: { en: 'Onam', hi: 'ओणम' }, ...around(ONAM, 10, 3) },
+  { id: 'diwali', name: { en: 'Diwali', hi: 'दिवाली' }, ...around(DIWALI, 7, 5) },
   {
     id: 'christmas',
     name: { en: 'Christmas', hi: 'क्रिसमस' },
