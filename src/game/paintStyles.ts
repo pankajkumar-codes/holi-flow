@@ -44,7 +44,9 @@ function ensureTextures(scene: Phaser.Scene): void {
 /** Draws the paint effect for one style. One per PlayScene. */
 export class PaintFx {
   private emitter?: Phaser.GameObjects.Particles.ParticleEmitter;
-  private overlay?: Phaser.GameObjects.Graphics;
+  /** Kolam marks, baked into a texture so a board full of them costs nothing per frame. */
+  private overlay?: Phaser.GameObjects.RenderTexture;
+  private brush?: Phaser.GameObjects.Graphics;
 
   constructor(
     private scene: Phaser.Scene,
@@ -82,7 +84,9 @@ export class PaintFx {
         emitting: false,
       });
       // Over the cells, under the colour-blind symbols (2), clouds (5) and pichkaris (10).
-      this.overlay = scene.add.graphics().setDepth(1);
+      const { width, height } = scene.scale.gameSize;
+      this.overlay = scene.add.renderTexture(0, 0, width, height).setOrigin(0, 0).setDepth(1);
+      this.brush = scene.make.graphics({ x: 0, y: 0 }, false);
     }
     this.emitter.setDepth(depth);
   }
@@ -119,13 +123,15 @@ export class PaintFx {
 
   /** A kolam motif: four rice-flour dots and a loop through them. */
   private drawKolam(x: number, y: number, size: number): void {
-    const g = this.overlay!;
+    const g = this.brush!;
     const r = size * 0.24;
     const dot = Math.max(1.5, size * 0.06);
     g.fillStyle(0xffffff, 0.9);
     for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.fillCircle(x + dx * r, y + dy * r, dot);
     g.lineStyle(Math.max(1.5, size * 0.05), 0xffffff, 0.75);
     g.strokeCircle(x, y, r * 1.1);
+    this.overlay!.draw(g);
+    g.clear();
   }
 
 }
