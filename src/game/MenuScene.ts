@@ -100,6 +100,11 @@ export class MenuScene extends Phaser.Scene {
     // A brand-new player goes straight into the guided first level.
     if (!firstLaunchHandled) {
       firstLaunchHandled = true;
+      const custom = editorLevel();
+      if (custom) {
+        this.scene.start('play', { custom });
+        return;
+      }
       if (!Object.keys(s.completed).length && !s.tips.tut1) {
         this.scene.start('play', { index: 0 });
         return;
@@ -242,5 +247,15 @@ export class ChapterScene extends Phaser.Scene {
         this.scene.start('play', { index: i });
       });
     });
+  }
+}
+
+/** Play-test from the developer level editor (editor.html opens index.html?editor=1). */
+function editorLevel(): LevelData | null {
+  try {
+    if (!new URLSearchParams(location.search).has('editor')) return null;
+    return JSON.parse(localStorage.getItem('holiflow.editor.level') ?? 'null');
+  } catch {
+    return null;
   }
 }

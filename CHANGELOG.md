@@ -4,6 +4,10 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Level editor (developer tool)
+- `editor.html` (served by `npm run dev`, not part of the production build): draw a picture with the game's palette, set track spaces, lanes and pichkari sizes, and check it with the solver. It reports whether the level can be won, how many random players lose, and writes a ready-to-paste `src/levels/pictures.ts` entry.
+- **Play-test** opens the real game on that level (`index.html?editor=1`); nothing is saved to progress.
+
 ### Water balloons
 - New booster from level 6: tap the balloon next to the back button, then tap the picture. It paints every pixel of that colour in the 3x3 around where it lands (and bursts gulaal there).
 - Shot counts stay exact: the same number of shots of that colour come out of the queue (back of the lanes first, then from pichkaris on the track).
