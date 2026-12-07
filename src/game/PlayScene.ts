@@ -9,7 +9,7 @@ import { LEVELS, levelName } from './levels';
 import { STRINGS, type Strings } from './strings';
 import { openSignup, showSignedInToast, shouldAskSignup } from './signupSheet';
 import { load, markCompleted, markDaily, tipSeen, markTip, spendBalloon, refundBalloon, BALLOON_FROM_LEVEL, type Speed } from './storage';
-import { dailyLevel, liveStreak, shareText } from '../core/daily';
+import { dailyLevel, liveStreak, shareText, shareUrl } from '../core/daily';
 import * as sfx from './audio';
 import { drawSymbol, symbolInk } from './symbols';
 import { THEME, W, button, hexToInt, hint, text } from './theme';
@@ -1157,7 +1157,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       const secs = Math.round((this.game2.tick * TICK_MS.normal) / 1000);
       const d = load().daily;
       const streak = liveStreak(d, this.daily);
-      const share = shareText(this.daily, this.level, secs, streak);
+      const share = shareText(this.daily, this.level, secs, streak, shareUrl(import.meta.env.VITE_SITE_URL as string | undefined, window.location, platform().name !== 'web'));
       add(text(this, W / 2, top + 52, t.won, 52, THEME.accentHex, '800'));
       add(text(this, W / 2, top + 100, `${t.daily} #${this.daily} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}${streak > 1 ? ' · ' + t.streak.replace('{n}', `${streak}`) : ''}`, 26, THEME.softHex, '700'));
       const status = text(this, W / 2, top + 380, '', 24, THEME.brandDarkHex, '700');

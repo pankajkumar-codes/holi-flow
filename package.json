@@ -15,6 +15,7 @@
     "smoke:worker": "node scripts/worker-smoke.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/baloo-2": "5.3.1",
     "phaser": "3.90.0"
   },
   "devDependencies": {

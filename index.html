@@ -6,15 +6,22 @@
     <meta name="theme-color" content="#fdf6ec" />
     <meta name="description" content="Holi Flow: a colourful pixel-painting puzzle. Send pichkaris round the parikrama and paint the picture." />
     <title>Holi Flow</title>
+    <!-- Link preview for WhatsApp and social apps. build/site.ts makes the picture address absolute when VITE_SITE_URL is set. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Holi Flow" />
+    <meta property="og:title" content="Holi Flow: paint India, one pichkari at a time" />
+    <meta property="og:description" content="A free colour puzzle. Send pichkaris round the track and paint the picture. New picture every day, no forced ads." />
+    <meta property="og:image" content="./share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Pixel pictures of India painted in Holi colours" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Holi Flow" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap" rel="stylesheet" />
     <style>
       html, body { margin: 0; height: 100%; background: #fdf6ec; overflow: hidden; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
       #app { width: 100vw; height: 100dvh; }

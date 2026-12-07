@@ -10,9 +10,12 @@ Everything runs on Cloudflare's free tier: Pages for the game, a Worker + D1 for
 
 ## Each release
 ```bash
-VITE_API_URL=https://holi-flow-api.<account>.workers.dev npm run build
+VITE_SITE_URL=https://<the game's address> VITE_CONTACT_EMAIL=<contact address> \\
+  VITE_API_URL=https://holi-flow-api.<account>.workers.dev npm run build
 npx wrangler pages deploy dist --project-name holi-flow
 ```
+`VITE_SITE_URL` is the public address of the game. It goes under shared Daily Rang results and makes the link-preview picture address absolute (WhatsApp ignores a relative one). Without it, shares use the address of the page being played and the preview shows text only. `VITE_CONTACT_EMAIL` is printed on the privacy page; without it the page says to use the contact on the listing. After changing level pictures, `node scripts/make-share-image.cjs` redraws the preview picture.
+
 Optional analytics: add `VITE_POSTHOG_KEY` (PostHog project with "Discard client IP data" on).
 
 ## Optional sign-in (Google)
