@@ -4,6 +4,9 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Told when reports hide your board name
+- If other players report your nickname and it gets hidden, the board now says "Your name was hidden after reports. Choose another." and empties the nickname field, instead of quietly showing you as "Player" while the field still had the old name.
+
 ### Balloon aim message goes away on time
 - The "Tap the picture to throw your water balloon" message now disappears as soon as the balloon is thrown or put away, instead of staying on screen for three more seconds.
 
