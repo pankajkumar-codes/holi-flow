@@ -15,6 +15,16 @@ export function shouldAskSignup(): string | null {
   return null;
 }
 
+/** The "Saved!" confirmation shows once on the next screen after signing in. */
+let signedInToast = false;
+/** Shows "Saved!" on whichever screen comes next (level, home or chapter), then forgets it. */
+export function showSignedInToast(scene: Phaser.Scene): void {
+  if (!signedInToast) return;
+  signedInToast = false;
+  const toast = text(scene, W / 2, 150, STRINGS[load().settings.lang].signedIn, 26, THEME.brandDarkHex, '700').setDepth(40);
+  scene.tweens.add({ targets: toast, alpha: 0, delay: 2500, duration: 400, onComplete: () => toast.destroy() });
+}
+
 /** Bottom sheet with Google's button and "Maybe later". onClose(signedIn). */
 export function openSignup(scene: Phaser.Scene, askId: string | null, onClose: (signedIn: boolean) => void): void {
   const t = STRINGS[load().settings.lang];
@@ -44,10 +54,12 @@ export function openSignup(scene: Phaser.Scene, askId: string | null, onClose: (
   };
   const later = button(scene, W / 2, top + 430, 520, 84, t.maybeLater, () => close(false), { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }).setDepth(72);
   unmount = mountGoogleButton(scene.game.canvas, W / 2, top + 260, 520, load().settings.lang, (ok) => {
+    // Close straight away on success: a delayed close on the game clock was seen not to
+    // fire on a very slow machine (issue #2), leaving the player stuck on the sheet.
     if (ok) {
-      status.setText(t.signedIn);
-      unmount();
-      scene.time.delayedCall(1200, () => close(true));
-    } else status.setText(t.signinFailed);
+      signedInToast = true;
+      close(true);
+    }
+    else status.setText(t.signinFailed);
   });
 }
