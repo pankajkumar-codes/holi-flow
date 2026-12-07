@@ -5,7 +5,7 @@ export type Speed = 'slow' | 'normal' | 'fast';
 
 export interface SaveData {
   version: 1;
-  completed: Record<string, { bestTicks: number; at: string }>;
+  completed: Record<string, { bestTicks: number; at: string; stars?: number }>;
   daily: StreakState & { results: Record<number, number> };
   /** Coach tips already shown, by id. */
   tips: Record<string, true>;
@@ -70,10 +70,12 @@ export function save(): void {
 }
 
 /** Saves a finished picture. Returns true when this finish earned a water balloon. */
-export function markCompleted(levelId: string, ticks: number): boolean {
+export function markCompleted(levelId: string, ticks: number, stars = 1): boolean {
   const d = load();
   const prev = d.completed[levelId];
   if (!prev || ticks < prev.bestTicks) d.completed[levelId] = { bestTicks: ticks, at: new Date().toISOString() };
+  // Best stars are kept even when a faster time replaces the entry.
+  d.completed[levelId].stars = Math.max(prev?.stars ?? 0, stars);
   let earned = false;
   if (!prev && Object.keys(d.completed).length % BALLOON_EVERY === 0 && d.balloons < BALLOON_MAX) {
     d.balloons++;

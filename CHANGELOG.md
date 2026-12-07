@@ -4,6 +4,12 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Stars and a bigger finish
+- Every picture now gives up to three stars: one for painting it, one for doing it without Undo or a water balloon, and one for never filling every track space. Relax mode can earn the first two.
+- The stars pop in over the win sheet with what each was for. Your best stars for a picture are kept, also across devices when signed in.
+- Each chapter screen shows its star count, and every finished picture shows its stars.
+- When a picture is finished it now grows to fill the screen for a moment with two more bursts of colour, then settles back for the win sheet. With reduced motion on, the finish stays as it was.
+
 ### Game waits while the phone is sideways
 - Holding a phone sideways already showed "Turn your phone upright to play". The game now also pauses under that message, so pichkaris don't keep running where you can't see them, and it carries on when you turn the phone back.
 - The message now covers the board's nickname field too.
