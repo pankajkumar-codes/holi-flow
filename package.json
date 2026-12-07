@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "levels": "vite-node scripts/build-levels.ts",
     "e2e": "playwright test",
-    "festivals": "vite-node scripts/build-festivals.ts"
+    "festivals": "vite-node scripts/build-festivals.ts",
+    "smoke:worker": "node scripts/worker-smoke.mjs"
   },
   "dependencies": {
     "phaser": "3.90.0"
@@ -22,6 +23,7 @@
     "typescript": "5.9.3",
     "vite": "8.4.1",
     "vite-node": "6.0.0",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "4.171.0"
   }
 }
