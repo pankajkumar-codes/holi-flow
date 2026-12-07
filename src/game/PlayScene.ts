@@ -24,6 +24,7 @@ import { track } from './telemetry';
 import { platform } from '../platform';
 import { openSettings } from './settingsSheet';
 import { buzz, reducedMotion } from './feel';
+import { PaintFx, paintStyle } from './paintStyles';
 
 const TICK_MS: Record<Speed, number> = { slow: 95, normal: 60, fast: 38 };
 /** Extra slow while the guided level is teaching, so the player can watch (QA2-3). */
@@ -66,6 +67,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   private pending: number | null = null;
   private ended = false;
   private emitter!: Phaser.GameObjects.Particles.ParticleEmitter;
+  /** Festival paint style (lamps, kolam lines, petals) or plain powder. */
+  paintFx!: PaintFx;
   private autoplay: Move[] = [];
   private cloudViews = new Map<number, Phaser.GameObjects.Container>();
   private drumViews = new Map<number, Phaser.GameObjects.Graphics>();
@@ -84,14 +87,14 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   private daily = 0;
   /** Every deploy, for server-side replay of Daily results. */
   private moveLog: Move[] = [];
-  /** Water balloon: armed means the next tap on the picture throws it. */
-  balloonArmed = false;
-  private earnedBalloon = false;
-  private balloonBtn: Phaser.GameObjects.Container | null = null;
   /** True when this attempt was resumed with Undo. */
   private undone = false;
   /** After Undo the track waits for the player's next tap, so they can think. */
   held = false;
+  /** Water balloon: armed means the next tap on the picture throws it. */
+  balloonArmed = false;
+  private earnedBalloon = false;
+  private balloonBtn: Phaser.GameObjects.Container | null = null;
   /** A level from the developer editor: no progress is saved and there is no "next". */
   private custom: LevelData | null = null;
   /** Festival pack being played, and the picture's place in it. */
@@ -191,6 +194,9 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       emitting: false,
     });
     this.emitter.setDepth(20);
+    this.paintFx = new PaintFx(this, paintStyle(this.level), 20);
+    // After an Undo the scene restarts with pixels already painted: give them their marks too.
+    this.game2.painted.forEach((p, i) => p && this.paintFx.mark(this.cells[i].x, this.cells[i].y, this.cs));
     this.renderSlots();
     this.renderLanes();
     this.syncShootersIfNew();
@@ -377,7 +383,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       }
       this.cells.push(rect);
     });
-    this.symbolLayer = this.add.graphics();
+    // Colour-blind symbols stay on top of every paint mark (the kolam lines sit at depth 1).
+    this.symbolLayer = this.add.graphics().setDepth(2);
     this.drawSymbols();
     this.drawDrums();
     this.drawClouds();
@@ -999,9 +1006,11 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       if (!reducedMotion()) {
         rect.setScale(0.6);
         this.tweens.add({ targets: rect, scale: 1, duration: 240, ease: 'Quad.Out' });
-        this.emitter.setParticleTint(col);
-        this.emitter.explode(6, rect.x, rect.y);
-      }
+        if (!this.paintFx.burst(rect.x, rect.y, this.cs, col)) {
+          this.emitter.setParticleTint(col);
+          this.emitter.explode(6, rect.x, rect.y);
+        }
+      } else this.paintFx.mark(rect.x, rect.y, this.cs); // still pictures keep the kolam lines
       if (load().settings.symbols) this.drawSymbols();
     });
     sfx.splash(0.85 + (color % 4) * 0.1);

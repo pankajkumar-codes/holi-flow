@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'e2e',
-  // Budget: 6 tests x 2 projects = 12 runs x 90 s x 2 attempts = 36 min worst case, inside the 40 min CI job.
+  // Budget: CI runs the browser tests in 4 shards (see ci.yml); the largest has 9 test runs x 90 s x 2 attempts = 27 min worst case, inside its 40 min job.
   timeout: 90_000,
   workers: process.env.CI ? 1 : undefined,
   retries: process.env.CI ? 1 : 0,

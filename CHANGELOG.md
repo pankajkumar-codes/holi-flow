@@ -4,6 +4,15 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### CI
+- Browser tests now run in 4 shards side by side, so the growing suite stays well inside the time limit. Unit tests, type check and the bundle size check run in their own job.
+
+### Festival paint styles
+- Diwali pictures (and the Diya level) light up instead of splashing: each pixel glows like a lamp, with a little flame and no powder.
+- Pongal pictures paint with white rice-flour kolam dots and a loop that stay on each pixel.
+- Onam pictures and the Pookalam levels throw flower petals instead of powder.
+- Only the look changes; the rules are the same. The style comes from the festival pack, or from the picture's name for main levels.
+
 ### Web game portals (Poki, CrazyGames)
 - The same build can be uploaded to Poki or CrazyGames. It recognises the portal from the page address (its CDN hostname only, never the referring page; or `?portal=poki` / `?portal=crazygames` for testing), loads that portal's SDK, and reports loading and gameplay start/stop as each portal asks.
 - Rewarded ads go through the portal (the game mutes and pauses while one plays). No ad is ever shown after a level, as promised.

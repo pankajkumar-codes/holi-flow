@@ -40,6 +40,8 @@ export interface LevelData {
   chapter?: number;
   /** Gulaal clouds: these cells are hidden (and block the line) until a neighbour is painted. */
   clouds?: number[];
+  /** Festival pack id (festival pictures only); picks the paint style, e.g. lamps for Diwali. */
+  festival?: string;
   /**
    * Rain drums: these cells need two coats, first `base`, then their own colour. Until the
    * final coat lands the cell is unpainted and blocks the line like any other.
