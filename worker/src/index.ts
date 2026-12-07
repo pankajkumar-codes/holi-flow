@@ -1,8 +1,10 @@
 /**
- * Holi Flow API (Cloudflare Worker + D1).
+ * Holi Flow API (Cloudflare Worker + D1). The worker's entry point is ./entry.ts; this module
+ * holds the API so tests can import it (the runtime only allows a default export in the entry).
  *
  *  POST   /api/daily/:day/result   { deviceId, nickname?, moves }  -> verified result
- *  GET    /api/daily/:day/board?group=CODE  (x-device-id: DEVICE)  -> top 50 (or a mohalla); `me` marks your row
+ *  GET    /api/daily/:day/board?group=CODE  (x-device-id: DEVICE)  -> top 50 (or a mohalla); `me` marks your row,
+ *                                                                     `nameHidden` (the name) when reports hid it
  *  POST   /api/groups              { deviceId }                    -> { code }
  *  POST   /api/groups/:code/join   { deviceId }
  *  POST   /api/groups/:code/leave  { deviceId }                    -> removes this device from the mohalla
@@ -106,6 +108,17 @@ async function allowedNickname(env: Env, deviceId: string, n: string | null): Pr
   if (nicknameBlocked(n)) return false;
   const hid = await env.DB.prepare('SELECT 1 AS x FROM hidden_names WHERE device_id = ? AND nickname = ?').bind(deviceId, n).first();
   return hid ? false : n;
+}
+
+/** The last name of this player's that reports hid, if any. Only ever sent back to that player. */
+async function lastHiddenName(env: Env, deviceId: string): Promise<string | null> {
+  const r = await env.DB.prepare('SELECT nickname FROM hidden_names WHERE device_id = ? ORDER BY hidden_at DESC LIMIT 1').bind(deviceId).first<{ nickname: string }>();
+  return r?.nickname ?? null;
+}
+
+async function hiddenField(env: Env, deviceId: string): Promise<{ nameHidden?: string }> {
+  const n = await lastHiddenName(env, deviceId);
+  return n ? { nameHidden: n } : {};
 }
 
 async function rateLimited(env: Env, key: string, limit: number, windowSec: number, now: number): Promise<boolean> {
@@ -247,8 +260,9 @@ export async function handle(req: Request, env: Env, now = Date.now(), deps: Dep
           rank: i + 1,
           nickname: r.nickname ?? 'Player',
           ticks: r.ticks,
-          // Only a chosen name can be reported, and never your own.
-          ...(me && r.device_id === me ? { me: true } : r.nickname ? { rid: await rowId(day, r.device_id) } : {}),
+          // Only a chosen name can be reported, and never your own. Your own unnamed row names
+          // the name reports hid, so the game can tell you and clear the field (QA3-6).
+          ...(me && r.device_id === me ? { me: true, ...(!r.nickname ? await hiddenField(env, me) : {}) } : r.nickname ? { rid: await rowId(day, r.device_id) } : {}),
         })),
       ),
     }, 200, { ...cors, 'cache-control': 'private, no-store' });
@@ -350,4 +364,3 @@ export async function handle(req: Request, env: Env, now = Date.now(), deps: Dep
   return out({ error: 'not found' }, 404);
 }
 
-export default { fetch: (req: Request, env: Env) => handle(req, env) };

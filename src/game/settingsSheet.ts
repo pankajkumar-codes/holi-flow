@@ -11,20 +11,25 @@ import { buzz, canVibrate, sheetIn, sheetOut } from './feel';
 import { installOffer, promptInstall } from './install';
 
 /** Bottom sheet with every setting. Calls onClose(changed) when dismissed. */
-export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutorial: boolean; redraw: boolean; wiped: boolean }) => void): void {
+export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutorial: boolean; redraw: boolean; symbols: boolean; wiped: boolean }) => void): void {
   const st = load().settings;
   const t = STRINGS[st.lang];
   const items: Phaser.GameObjects.GameObject[] = [];
   let replayTutorial = false;
   // Only settings that change what is drawn need the screen rebuilt (QA2-1).
   let redraw = false;
+  // Symbols can be redrawn in place, so they don't restart a level (QA3-2).
+  let symbols = false;
   let wiped = false;
   const scrim = scene.add.rectangle(W / 2, H / 2, W, H, THEME.scrim, 0.55).setInteractive().setDepth(60);
   const withAccount = signInAvailable();
   const sheetTop = withAccount ? 150 : 250;
   const sheet = scene.add.graphics().setDepth(61);
   sheet.fillStyle(0xffffff, 1).fillRoundedRect(0, sheetTop, W, H - sheetTop + 40, 40);
-  items.push(scrim, sheet);
+  // Taps on the white sheet itself (title, gaps between rows) must not fall through to the
+  // scrim and close it (QA3-3); only the dark area above, Done or Esc close it.
+  const sheetBlock = scene.add.zone(W / 2, (sheetTop + H) / 2, W, H - sheetTop).setInteractive().setDepth(61);
+  items.push(scrim, sheet, sheetBlock);
   items.push(text(scene, W / 2, sheetTop + 60, t.settings, 40, THEME.inkHex, '700').setDepth(62));
 
   const row = (y: number, label: string) => items.push(text(scene, 60, y, label, 30, THEME.inkHex, '600').setOrigin(0, 0.5).setDepth(62));
@@ -108,7 +113,7 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
   row(y, t.colourblind);
   toggle(y, st.symbols, (v) => {
     st.symbols = v;
-    redraw = true;
+    symbols = true;
     save();
   });
   y += 100;
@@ -213,10 +218,14 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
   all.setPosition(0, enter.y).setAlpha(enter.alpha);
   scene.tweens.add({ targets: all, ...enter.tween });
   scrim.on('pointerdown', () => close());
+  // Esc closes it too, like Done (QA3-4).
+  const onEsc = () => close();
+  scene.input.keyboard?.on('keydown-ESC', onEsc);
   let closed = false;
   function close() {
     if (closed) return;
     closed = true;
-    scene.tweens.add({ targets: all, ...sheetOut(H), onComplete: () => { all.destroy(); onClose({ replayTutorial, redraw, wiped }); } });
+    scene.input.keyboard?.off('keydown-ESC', onEsc);
+    scene.tweens.add({ targets: all, ...sheetOut(H), onComplete: () => { all.destroy(); onClose({ replayTutorial, redraw, symbols, wiped }); } });
   }
 }
