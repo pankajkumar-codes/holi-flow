@@ -7,7 +7,7 @@ import { H, THEME, W, button, text } from './theme';
 import { deleteMyData } from './api';
 import { account, signInAvailable, signOut } from './account';
 import { openSignup } from './signupSheet';
-import { buzz, canVibrate } from './feel';
+import { buzz, canVibrate, sheetIn, sheetOut } from './feel';
 import { installOffer, promptInstall } from './install';
 
 /** Bottom sheet with every setting. Calls onClose(changed) when dismissed. */
@@ -209,13 +209,14 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
   items.push(done);
 
   const all = scene.add.container(0, 0, items).setDepth(60);
-  all.y = H;
-  scene.tweens.add({ targets: all, y: 0, duration: 240, ease: 'Cubic.Out' });
+  const enter = sheetIn(H);
+  all.setPosition(0, enter.y).setAlpha(enter.alpha);
+  scene.tweens.add({ targets: all, ...enter.tween });
   scrim.on('pointerdown', () => close());
   let closed = false;
   function close() {
     if (closed) return;
     closed = true;
-    scene.tweens.add({ targets: all, y: H, duration: 200, ease: 'Cubic.In', onComplete: () => { all.destroy(); onClose({ replayTutorial, redraw, wiped }); } });
+    scene.tweens.add({ targets: all, ...sheetOut(H), onComplete: () => { all.destroy(); onClose({ replayTutorial, redraw, wiped }); } });
   }
 }

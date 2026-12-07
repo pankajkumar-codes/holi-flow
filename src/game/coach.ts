@@ -3,6 +3,7 @@ import type { Game } from '../core/engine';
 import type { LevelData } from '../core/types';
 import { MASTER_PALETTE } from '../core/palette';
 import type { Strings } from './strings';
+import { reducedMotion } from './feel';
 import { markTip, tipSeen } from './storage';
 import { H, THEME, W, text } from './theme';
 
@@ -324,7 +325,9 @@ export class Coach {
       const ring = scene.add.graphics();
       ring.lineStyle(6, 0xffffff, 1).strokeRoundedRect(-r.width / 2, -r.height / 2, r.width, r.height, 24);
       const rc = scene.add.container(r.centerX, r.centerY, [ring]);
-      scene.tweens.add({ targets: rc, scale: 1.04, duration: 450, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+      // Less motion: a still ring, drawn a little thicker so it is just as easy to spot.
+      if (reducedMotion()) ring.lineStyle(4, 0xffffff, 1).strokeRoundedRect(-r.width / 2 - 6, -r.height / 2 - 6, r.width + 12, r.height + 12, 28);
+      else scene.tweens.add({ targets: rc, scale: 1.04, duration: 450, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
       items.push(rc);
     }
     if (step.until === 'tap') {
@@ -377,7 +380,8 @@ export class Coach {
     const scene = this.host.sceneRef;
     const finger = text(scene, 0, 0, '👆', 64);
     const c = scene.add.container(r.centerX + 30, r.bottom - 10, [finger]).setDepth(DEPTH + 2);
-    scene.tweens.add({ targets: finger, y: -12, duration: 350, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    // Less motion: the finger stays still, pointing at the card.
+    if (!reducedMotion()) scene.tweens.add({ targets: finger, y: -12, duration: 350, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     return c;
   }
 

@@ -4,6 +4,11 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Less motion for the coach and sheets
+- When the phone or computer is set to reduce motion, the level 1 coach no longer pulses its ring or bounces its finger. Both stay still, and the ring is drawn a little thicker so it is just as easy to spot.
+- The settings sheet and the win/lose sheet fade in and out in place instead of sliding.
+- The card no longer shakes when the track is full; the track still flashes, and the phone still buzzes.
+
 ### CI
 - Browser tests now run in 4 shards side by side, so the growing suite stays well inside the time limit. Unit tests, type check and the bundle size check run in their own job.
 
