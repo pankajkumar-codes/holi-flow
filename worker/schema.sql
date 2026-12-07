@@ -49,3 +49,19 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_by_account ON sessions (account_id);
+-- Leaderboard name reports (owner decision: blocklist + report button). A name is hidden
+-- once REPORTS_TO_HIDE different players who finished that day's picture report it.
+CREATE TABLE IF NOT EXISTS name_reports (
+  target TEXT NOT NULL,
+  reporter TEXT NOT NULL,
+  nickname TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (target, reporter, nickname)
+);
+-- Names that reports hid, kept for the owner to review; that player can't reuse the name.
+CREATE TABLE IF NOT EXISTS hidden_names (
+  device_id TEXT NOT NULL,
+  nickname TEXT NOT NULL,
+  hidden_at INTEGER NOT NULL,
+  PRIMARY KEY (device_id, nickname)
+);

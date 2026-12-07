@@ -6,7 +6,10 @@
  *  POST   /api/groups              { deviceId }                    -> { code }
  *  POST   /api/groups/:code/join   { deviceId }
  *  POST   /api/groups/:code/leave  { deviceId }                    -> removes this device from the mohalla
- *  PUT    /api/players/me          { deviceId, nickname }          -> sets (or clears) the nickname now
+ *  PUT    /api/players/me          { deviceId, nickname }          -> sets (or clears) the nickname now;
+ *                                                                     a blocked name is refused (422)
+ *  POST   /api/daily/:day/report   { deviceId, rid, group? }       -> reports a name on that board; the
+ *                                                                     name is hidden after REPORTS_TO_HIDE
  *  POST   /api/auth/google         { credential, deviceId, progress } -> { token, email, deviceId, progress }
  *  GET    /api/account             (Bearer token)                  -> { email, deviceId, progress }
  *  PUT    /api/account/progress    (Bearer) { progress }           -> merged progress
@@ -21,6 +24,7 @@ import { dailyLevel, dailyNumber } from '../../src/core/daily';
 import { replay, type Move } from '../../src/core/solver';
 import { mergeProgress, sanitizeProgress } from '../../src/core/progress';
 import { verifyGoogleIdToken, type GoogleIdentity } from './google';
+import { nicknameBlocked } from '../../src/core/nickname';
 
 export interface D1Result<T> {
   results: T[];
@@ -69,6 +73,8 @@ async function wipeDevice(env: Env, deviceId: string): Promise<void> {
   for (const t of ['daily_results', 'group_members', 'players']) {
     await env.DB.prepare(`DELETE FROM ${t} WHERE device_id = ?`).bind(deviceId).run();
   }
+  await env.DB.prepare('DELETE FROM name_reports WHERE target = ? OR reporter = ?').bind(deviceId, deviceId).run();
+  await env.DB.prepare('DELETE FROM hidden_names WHERE device_id = ?').bind(deviceId).run();
 }
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -81,6 +87,25 @@ function cleanNickname(n: unknown): string | null {
   if (typeof n !== 'string') return null;
   const s = n.replace(/[^\p{L}\p{M}\p{N} _.-]/gu, '').trim().slice(0, 20);
   return s || null;
+}
+
+/** Different players who must report a name before it is hidden. */
+export const REPORTS_TO_HIDE = 3;
+
+/**
+ * Board rows carry `rid`, a per-day handle for reporting a name, so device ids never leave
+ * the server and a handle from one day says nothing about another.
+ */
+async function rowId(day: number, deviceId: string): Promise<string> {
+  return (await sha256(`${day}:${deviceId}`)).slice(0, 16);
+}
+
+/** A name that may be shown: not blocked, and not one that reports already hid for this player. */
+async function allowedNickname(env: Env, deviceId: string, n: string | null): Promise<string | null | false> {
+  if (!n) return null;
+  if (nicknameBlocked(n)) return false;
+  const hid = await env.DB.prepare('SELECT 1 AS x FROM hidden_names WHERE device_id = ? AND nickname = ?').bind(deviceId, n).first();
+  return hid ? false : n;
 }
 
 async function rateLimited(env: Env, key: string, limit: number, windowSec: number, now: number): Promise<boolean> {
@@ -191,7 +216,8 @@ export async function handle(req: Request, env: Env, now = Date.now(), deps: Dep
     if (await rateLimited(env, `r:${deviceId}`, 10, 60, now)) return out({ error: 'slow down' }, 429);
     const g = replay(dailyLevel(day), b.moves, 200_000);
     if (g.status !== 'won') return out({ error: 'moves do not finish the picture' }, 422);
-    const nickname = cleanNickname(b.nickname);
+    // A blocked name is dropped (the board shows "Player"); the result still counts.
+    const nickname = (await allowedNickname(env, deviceId, cleanNickname(b.nickname))) || null;
     await env.DB.prepare('INSERT INTO players (device_id, nickname, created_at) VALUES (?, ?, ?) ON CONFLICT(device_id) DO UPDATE SET nickname = COALESCE(excluded.nickname, players.nickname)')
       .bind(deviceId, nickname, now).run();
     await env.DB.prepare('INSERT INTO daily_results (day, device_id, ticks, deploys, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(day, device_id) DO UPDATE SET ticks = MIN(ticks, excluded.ticks), deploys = excluded.deploys')
@@ -214,8 +240,50 @@ export async function handle(req: Request, env: Env, now = Date.now(), deps: Dep
     const rows = await st.all<{ nickname: string | null; ticks: number; device_id: string }>();
     return out({
       day,
-      rows: rows.results.map((r, i) => ({ rank: i + 1, nickname: r.nickname ?? 'Player', ticks: r.ticks, ...(me && r.device_id === me ? { me: true } : {}) })),
+      rows: await Promise.all(
+        rows.results.map(async (r, i) => ({
+          rank: i + 1,
+          nickname: r.nickname ?? 'Player',
+          ticks: r.ticks,
+          // Only a chosen name can be reported, and never your own.
+          ...(me && r.device_id === me ? { me: true } : r.nickname ? { rid: await rowId(day, r.device_id) } : {}),
+        })),
+      ),
     });
+  }
+
+  if (req.method === 'POST' && (m = url.pathname.match(/^\/api\/daily\/(\d+)\/report$/))) {
+    const day = Number(m[1]);
+    const b = await body();
+    const reporter = String(b.deviceId ?? '');
+    const rid = String(b.rid ?? '');
+    const group = b.group == null ? null : String(b.group);
+    if (!ID.test(reporter) || !/^[a-f0-9]{16}$/.test(rid) || (group !== null && !CODE.test(group))) return out({ error: 'bad request' }, 400);
+    if (await rateLimited(env, `rep:${reporter}`, 10, 3600, now)) return out({ error: 'slow down' }, 429);
+    // Only players who finished that day's picture can report, which keeps throwaway ids out.
+    const played = await env.DB.prepare('SELECT 1 AS x FROM daily_results WHERE day = ? AND device_id = ?').bind(day, reporter).first();
+    if (!played) return out({ error: 'finish the picture first' }, 403);
+    // The name must be on the board the reporter can see (the same top 50).
+    const sql = group
+      ? `SELECT r.device_id, p.nickname FROM daily_results r JOIN group_members gm ON gm.device_id = r.device_id AND gm.code = ?
+         LEFT JOIN players p ON p.device_id = r.device_id WHERE r.day = ? ORDER BY r.ticks ASC LIMIT 50`
+      : `SELECT r.device_id, p.nickname FROM daily_results r LEFT JOIN players p ON p.device_id = r.device_id WHERE r.day = ? ORDER BY r.ticks ASC LIMIT 50`;
+    const rows = (await (group ? env.DB.prepare(sql).bind(group, day) : env.DB.prepare(sql).bind(day)).all<{ device_id: string; nickname: string | null }>()).results;
+    let target: { device_id: string; nickname: string | null } | undefined;
+    for (const r of rows) if ((await rowId(day, r.device_id)) === rid) target = r;
+    if (!target || !target.nickname || target.device_id === reporter) return out({ error: 'nothing to report' }, 404);
+    await env.DB.prepare('INSERT OR IGNORE INTO name_reports (target, reporter, nickname, created_at) VALUES (?, ?, ?, ?)')
+      .bind(target.device_id, reporter, target.nickname, now).run();
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM name_reports WHERE target = ? AND nickname = ?').bind(target.device_id, target.nickname).first<{ n: number }>();
+    const hidden = (n?.n ?? 0) >= REPORTS_TO_HIDE;
+    if (hidden) {
+      // Hide it everywhere, keep a record for the owner to review, and refuse that name for
+      // this player from now on. The reports are cleared so a new name starts fresh.
+      await env.DB.prepare('UPDATE players SET nickname = NULL WHERE device_id = ?').bind(target.device_id).run();
+      await env.DB.prepare('INSERT OR IGNORE INTO hidden_names (device_id, nickname, hidden_at) VALUES (?, ?, ?)').bind(target.device_id, target.nickname, now).run();
+      await env.DB.prepare('DELETE FROM name_reports WHERE target = ?').bind(target.device_id).run();
+    }
+    return out({ reported: true, hidden });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/groups') {
@@ -256,7 +324,8 @@ export async function handle(req: Request, env: Env, now = Date.now(), deps: Dep
     const deviceId = String(b.deviceId ?? '');
     if (!ID.test(deviceId)) return out({ error: 'bad device id' }, 400);
     if (await rateLimited(env, `n:${deviceId}`, 10, 3600, now)) return out({ error: 'slow down' }, 429);
-    const nickname = cleanNickname(b.nickname);
+    const nickname = await allowedNickname(env, deviceId, cleanNickname(b.nickname));
+    if (nickname === false) return out({ error: 'please choose another name', blocked: true }, 422);
     await env.DB.prepare('INSERT INTO players (device_id, nickname, created_at) VALUES (?, ?, ?) ON CONFLICT(device_id) DO UPDATE SET nickname = excluded.nickname')
       .bind(deviceId, nickname, now).run();
     return out({ nickname });
