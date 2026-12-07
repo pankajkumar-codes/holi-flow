@@ -1,3 +1,4 @@
+import './fonts.css';
 import Phaser from 'phaser';
 import { ChapterScene, MenuScene } from './game/MenuScene';
 import { AlbumScene } from './game/AlbumScene';

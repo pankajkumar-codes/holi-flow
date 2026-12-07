@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dailyLevel, dailyNumber, liveStreak, recordDaily, shareText } from '../src/core/daily';
+import { dailyLevel, dailyNumber, liveStreak, recordDaily, shareText, shareUrl } from '../src/core/daily';
 import { solve } from '../src/core/solver';
 
 describe('daily rang', () => {
@@ -33,6 +33,21 @@ describe('daily rang', () => {
   it('builds a share card', () => {
     const txt = shareText(42, dailyLevel(42), 72, 7);
     expect(txt.split('\n')[0]).toBe('Holi Flow #42 🎨 1:12 🔥7');
-    expect(txt.split('\n').length).toBe(9);
+    // No address known: no last line, and never a domain that isn't ours.
+    expect(txt.split('\n').length).toBe(8);
+    expect(txt).not.toContain('holiflow.game');
+    expect(shareText(42, dailyLevel(42), 72, 7, 'play.example.in').split('\n')[8]).toBe('play.example.in');
+  });
+  it('picks the address for the share card', () => {
+    const page = (host: string, pathname = '/') => ({ protocol: 'https:', host, pathname });
+    expect(shareUrl('https://play.example.in/', page('other.example'), false)).toBe('play.example.in');
+    expect(shareUrl('https://example.in/holi/', undefined, true)).toBe('example.in/holi');
+    expect(shareUrl(undefined, page('holi-flow.pages.dev', '/index.html'), false)).toBe('holi-flow.pages.dev');
+    expect(shareUrl('', page('example.in', '/games/holi/'), false)).toBe('example.in/games/holi');
+    // A portal's frame, a local preview or a file page is not an address worth sharing.
+    expect(shareUrl(undefined, page('games.poki.example'), true)).toBe('');
+    expect(shareUrl(undefined, page('localhost:4173'), false)).toBe('');
+    expect(shareUrl(undefined, { protocol: 'file:', host: '', pathname: '/x/index.html' }, false)).toBe('');
+    expect(shareUrl('not an address', page('localhost:5173'), false)).toBe('');
   });
 });

@@ -63,7 +63,7 @@ export function swSource(files: string[], version: string): string {
 
 // Plain JS, runs in the service worker. Cache first for the game's own files; network first
 // for page loads (so a new release shows as soon as there is network), falling back to the
-// cached page offline or after 3 s on a very slow network; fonts are kept in their own cache.
+// cached page offline or after 3 s on a very slow network. The font ships in the bundle.
 // skipWaiting + clients.claim are safe only because the game is one bundle with no dynamic
 // import(): an open old page never needs a file that the new cache dropped. Revisit this if
 // code splitting is ever added. Other origins (the leaderboard
@@ -72,8 +72,6 @@ const SW = `/* Holi Flow offline cache. Generated at build time by build/offline
 const VERSION = '__VERSION__';
 const FILES = __FILES__;
 const CACHE = 'holi-' + VERSION;
-const FONTS = 'holi-fonts';
-const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const at = (f) => new URL(f, self.registration.scope).href;
 
 self.addEventListener('install', (e) => {
@@ -88,7 +86,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('holi-') && k !== CACHE && k !== FONTS).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('holi-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -127,19 +125,6 @@ self.addEventListener('fetch', (e) => {
     // ignoreVary: module scripts are fetched with an Origin header that the cached copies lack.
     e.respondWith(caches.open(CACHE).then((c) => c.match(req, { ignoreVary: true }).then((hit) => hit || fetch(req))));
     return;
-  }
-  if (FONT_HOSTS.includes(url.hostname)) {
-    e.respondWith(
-      caches.open(FONTS).then((c) =>
-        c.match(req).then((hit) => {
-          const net = fetch(req).then((res) => {
-            if (res.ok || res.type === 'opaque') c.put(req, res.clone());
-            return res;
-          });
-          return hit || net;
-        }),
-      ),
-    );
   }
 });
 `;

@@ -4,6 +4,12 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Sharing and first load ready for launch
+- A shared Daily Rang result now ends with the game's real address (the page you are playing on, or the address set for the release). It used to end with a web address that isn't ours.
+- A link to the game sent on WhatsApp or social apps now shows a title, a line of text and a picture instead of a bare address.
+- The font now comes with the game, so opening it makes no request to Google and it shows the right lettering on the very first offline load.
+- The privacy page shows a contact email once one is set for the release.
+
 ### Game waits while the phone is sideways
 - Holding a phone sideways already showed "Turn your phone upright to play". The game now also pauses under that message, so pichkaris don't keep running where you can't see them, and it carries on when you turn the phone back.
 - The message now covers the board's nickname field too.

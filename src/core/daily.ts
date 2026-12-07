@@ -91,8 +91,22 @@ function nearestEmoji(hex: string): string {
   return best;
 }
 
-/** Text share card: title line, a small emoji picture, and the result. */
-export function shareText(n: number, level: LevelData, seconds: number, streak: number, url = 'holiflow.game'): string {
+/**
+ * The address to put under a shared result: the configured site address if there is one,
+ * else the page the game is running on, else nothing. Never a made-up domain. On a game
+ * portal the page is the portal's frame, so without a configured address the line is left out.
+ */
+export function shareUrl(configured: string | undefined, page: { protocol: string; host: string; pathname: string } | undefined, onPortal: boolean): string {
+  const strip = (s: string) => s.replace(/^https?:\/\//, '').replace(/\/(index\.html)?$/, '');
+  const c = (configured ?? '').trim();
+  if (/^https?:\/\/[^\s/]+/.test(c)) return strip(c);
+  if (!page || onPortal || !/^https?:$/.test(page.protocol)) return '';
+  if (/^(localhost|127\.|\[::1\])/.test(page.host)) return '';
+  return strip(`${page.host}${page.pathname}`);
+}
+
+/** Text share card: title line, a small emoji picture, the result, and the game's address when known. */
+export function shareText(n: number, level: LevelData, seconds: number, streak: number, url = ''): string {
   const grid = 7;
   const rows: string[] = [];
   for (let gy = 0; gy < grid; gy++) {
@@ -107,5 +121,5 @@ export function shareText(n: number, level: LevelData, seconds: number, streak: 
   }
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   const fire = streak > 1 ? ` 🔥${streak}` : '';
-  return `Holi Flow #${n} 🎨 ${time}${fire}\n${rows.join('\n')}\n${url}`;
+  return `Holi Flow #${n} 🎨 ${time}${fire}\n${rows.join('\n')}${url ? `\n${url}` : ''}`;
 }
