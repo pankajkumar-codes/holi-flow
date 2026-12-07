@@ -19,8 +19,18 @@ test('after a win, Share picture saves a PNG of the finished picture', async ({ 
   await waitForSheet(page);
   const box = (await page.locator('canvas').boundingBox())!;
   const download = page.waitForEvent('download');
-  // "Share picture" sits right of "Pictures" (logical 495, 1166). No share sheet in a test browser, so it downloads.
-  await page.mouse.click(box.x + (495 / 720) * box.width, box.y + (1166 / 1280) * box.height);
+  // Find "Share picture" by name (sheets tween in, so wait for it to settle). No share sheet in a test browser, so it downloads.
+  const at = async () => page.evaluate(() => {
+    const list = (window as any).__holi.scene.getScene('play').children.list.flatMap((o: any) => [o, ...(o.list ?? [])]);
+    const b = list.find((o: any) => o.name === 'share-picture');
+    if (!b) return null;
+    const m = b.getWorldTransformMatrix();
+    return { x: m.tx, y: m.ty };
+  });
+  await expect.poll(async () => JSON.stringify(await at())).not.toBe('null');
+  let p = (await at())!;
+  await expect.poll(async () => { const q = (await at())!; const same = q.x === p.x && q.y === p.y; p = q; return same; }).toBe(true);
+  await page.mouse.click(box.x + (p.x / 720) * box.width, box.y + (p.y / 1280) * box.height);
   const file = await download;
   expect(file.suggestedFilename()).toBe(`holi-flow-${LEVELS[2].id}.png`);
   const path = await file.path();
