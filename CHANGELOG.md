@@ -4,6 +4,10 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Less motion: hint pulse and locked chapters
+- With reduce motion on, the "these squares are still left" hint in the level 1 coach now dims the squares once instead of sending a growing wave across the picture.
+- Tapping a locked chapter dims it briefly instead of shaking it.
+
 ### Editor play-test hand-off is checked
 - The developer level editor's "play-test" level is now checked before the game loads it. A broken or hand-edited level is ignored and the normal game opens, instead of crashing.
 - Play-tests of editor levels no longer send analytics events, so they can't mix with real players' numbers.

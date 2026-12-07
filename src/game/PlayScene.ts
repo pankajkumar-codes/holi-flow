@@ -332,9 +332,12 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   }
 
   pulseHints(): void {
+    // Less motion: the unpainted squares dim once together instead of a growing wave.
+    const still = reducedMotion();
     this.cells.forEach((r, i) => {
       if (this.level.pixels[i] < 0 || this.game2.painted[i]) return;
-      this.tweens.add({ targets: r, scale: 1.18, duration: 220, yoyo: true, delay: (i % this.level.width) * 25 });
+      if (still) this.tweens.add({ targets: r, alpha: 0.45, duration: 220, yoyo: true });
+      else this.tweens.add({ targets: r, scale: 1.18, duration: 220, yoyo: true, delay: (i % this.level.width) * 25 });
     });
   }
 

@@ -4,6 +4,7 @@ import { LEVELS } from './levels';
 import { STRINGS } from './strings';
 import { load } from './storage';
 import * as sfx from './audio';
+import { reducedMotion } from './feel';
 import { THEME, W, button, hexToInt, text } from './theme';
 import { CHAPTERS, LEVELS_PER_CHAPTER } from '../levels/plan';
 import { openSettings } from './settingsSheet';
@@ -213,7 +214,9 @@ export class MenuScene extends Phaser.Scene {
       const z = this.add.zone(360, y + 52, 640, 104).setInteractive({ useHandCursor: unlocked });
       z.on('pointerdown', () => {
         if (!unlocked) {
-          this.tweens.add({ targets: g, x: 6, duration: 40, yoyo: true, repeat: 2 });
+          // A locked chapter shakes "no"; with less motion it dims briefly instead.
+          if (reducedMotion()) this.tweens.add({ targets: g, alpha: 0.5, duration: 120, yoyo: true });
+          else this.tweens.add({ targets: g, x: 6, duration: 40, yoyo: true, repeat: 2 });
           return;
         }
         sfx.tap();
