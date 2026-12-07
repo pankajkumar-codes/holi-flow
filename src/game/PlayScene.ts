@@ -15,6 +15,7 @@ import { drawSymbol, symbolInk } from './symbols';
 import { H, THEME, W, button, hexToInt, hint, text } from './theme';
 import { badge, darken, drawPichkari, drawStar, edgeFor, pichkariSymbolAt, setBadge } from './draw';
 import { starsFor } from '../core/stars';
+import { drawShareCard, shareCard } from './shareCard';
 import { Coach, type CoachHost } from './coach';
 import { online, submitDaily } from './api';
 import { rewindLast } from '../core/rewind';
@@ -1157,6 +1158,14 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     } else this.time.delayedCall(950, () => this.endSheet(true));
   }
 
+  private async sharePicture(status: Phaser.GameObjects.Text): Promise<void> {
+    const name = levelName(this.level, load().settings.lang);
+    const card = drawShareCard(this.level, name, this.starRun?.stars ?? 0);
+    const res = await shareCard(card, `holi-flow-${this.level.id}.png`, this.t.shareLine.replace('{p}', name));
+    this.log('share_picture', { level: this.level.id, how: res });
+    if (status.active && res !== 'cancelled') status.setText(res === 'shared' ? this.t.sharedPic : this.t.savedPic);
+  }
+
   /** Three stars over the top of the win sheet, each with what it was for. */
   private showStars(run: ReturnType<typeof starsFor>, top: number, add: (o: Phaser.GameObjects.GameObject & { setDepth: (d: number) => unknown }) => void): void {
     const t = this.t;
@@ -1265,7 +1274,13 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       add(button(this, W / 2, top + 200, 520, 96, hasNext ? t.next : t.menu, goNext));
       this.endPrimary = goNext;
       this.endSecondary = thenGo(() => this.restartSame());
-      add(button(this, W / 2, top + 316, 520, 80, t.menu, thenGo(toMenu), { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
+      add(button(this, W / 2 - 135, top + 316, 250, 80, t.menu, thenGo(toMenu), { fill: THEME.cardSunk, color: THEME.inkHex, size: 28 }));
+      // Share the finished picture as an image (not on custom editor levels).
+      if (!this.custom) {
+        const status = text(this, W / 2, top + 384, '', 22, THEME.brandDarkHex, '700');
+        add(status);
+        add(button(this, W / 2 + 135, top + 316, 250, 80, t.sharePic, () => void this.sharePicture(status), { fill: THEME.cardSunk, color: THEME.brandDarkHex, size: 28 }));
+      }
     } else {
       add(text(this, W / 2, top + 70, t.lost, 52, THEME.inkHex, '800'));
       add(text(this, W / 2, top + 126, t.lostSub, 26, THEME.softHex, '600').setWordWrapWidth(600));
