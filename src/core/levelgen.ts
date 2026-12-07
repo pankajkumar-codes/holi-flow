@@ -54,6 +54,8 @@ export interface QueueOptions {
   minShots: number;
   maxShots: number;
   seed: number;
+  /** Fold shots of three colours into one toli (group) pichkari. */
+  toli?: boolean;
 }
 
 /**
@@ -75,6 +77,7 @@ export function generateQueue(level: Pick<LevelData, 'pixels' | 'mixes'>, opts: 
       left -= size;
     }
   }
+  if (opts.toli) makeToli(all, rand);
   for (let i = all.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [all[i], all[j]] = [all[j], all[i]];
@@ -82,6 +85,27 @@ export function generateQueue(level: Pick<LevelData, 'pixels' | 'mixes'>, opts: 
   const lanes: PichkariSpec[][] = Array.from({ length: opts.lanes }, () => []);
   all.forEach((p, i) => lanes[i % opts.lanes].push(p));
   return lanes.filter((l) => l.length > 0);
+}
+
+/**
+ * Turns some shots of three colours into one toli pichkari: takes the same number of shots
+ * (2 or 3) from the biggest pichkari of each of three colours and adds a toli that fires
+ * them in a random fixed order. Leaves the queue alone if there aren't three colours with
+ * enough shots. Shot totals per colour are unchanged.
+ */
+export function makeToli(all: PichkariSpec[], rand: () => number): void {
+  const biggest = new Map<ColorId, PichkariSpec>();
+  for (const p of all) if (!p.toli && p.shots > (biggest.get(p.color)?.shots ?? 0)) biggest.set(p.color, p);
+  const picks = [...biggest.values()].filter((p) => p.shots >= 4).sort((a, b) => b.shots - a.shots || a.color - b.color).slice(0, 3);
+  if (picks.length < 3) return;
+  const m = Math.min(3, Math.floor(Math.min(...picks.map((p) => p.shots)) / 2));
+  for (const p of picks) p.shots -= m;
+  const order = picks.map((p) => p.color);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  all.push({ color: order[0], shots: m * order.length, toli: order });
 }
 
 /** Pick cloud cells: share of the picture's pixels, each with at least one painted-able neighbour. */

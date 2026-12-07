@@ -37,7 +37,7 @@ for (const plan of levelPlan()) {
   const l = best.level;
   console.log(
     `${String(plan.n).padStart(3)} ${l.name.padEnd(14)} ${l.width}x${l.height} slots=${l.slots} lanes=${l.lanes.length} pk=${l.lanes.flat().length}` +
-      `${l.jodi ? ' jodi' : ''}${l.clouds ? ` clouds=${l.clouds.length}` : ''} fail=${best.fail.toFixed(2)} target=${plan.target.map((x) => x.toFixed(2)).join('-')}${best.dist ? ' MISS' : ''}`,
+      `${l.jodi ? ' jodi' : ''}${l.lanes.flat().some((p) => p.toli) ? ' toli' : ''}${l.clouds ? ` clouds=${l.clouds.length}` : ''} fail=${best.fail.toFixed(2)} target=${plan.target.map((x) => x.toFixed(2)).join('-')}${best.dist ? ' MISS' : ''}`,
   );
 }
 writeFileSync(new URL('../src/levels/levels.json', import.meta.url), JSON.stringify(out) + '\n');
