@@ -15,6 +15,8 @@ import { buildSightTable, perimeter } from './track';
  *    pichkaris move one position clockwise. Empty pichkaris leave the track.
  *  - A toli pichkari fires its colours in a fixed order: after each shot it switches to the
  *    next colour in its list, then starts over.
+ *  - Rain drum cells take two coats: first their base colour, then their own. The base coat
+ *    uses a shot but doesn't finish the cell, so it still blocks the line.
  *  - Gulaal clouds hide a cell and block the line until a neighbouring cell is painted.
  *  - Won when every pixel is painted. Lost when a whole lap passes with no hit and the
  *    player cannot add anything (every slot full, or nothing left in the queue).
@@ -26,6 +28,9 @@ export class Game {
   readonly perimeter: number;
   readonly painted: Uint8Array;
   readonly clouded: Uint8Array;
+  /** Rain drums: 1 while a cell still needs its base coat. */
+  readonly needsBase: Uint8Array;
+  private readonly drumBase: Map<number, ColorId>;
   readonly lanes: PichkariSpec[][];
   track: Shooter[] = [];
   remaining: number;
@@ -52,6 +57,12 @@ export class Game {
     this.painted = new Uint8Array(level.pixels.length);
     this.clouded = new Uint8Array(level.pixels.length);
     for (const c of level.clouds ?? []) this.clouded[c] = 1;
+    this.needsBase = new Uint8Array(level.pixels.length);
+    this.drumBase = new Map();
+    for (const d of level.drums ?? []) {
+      this.needsBase[d.cell] = 1;
+      this.drumBase.set(d.cell, d.base);
+    }
     this.remaining = 0;
     level.pixels.forEach((c, i) => {
       if (c < 0) this.painted[i] = 1;
@@ -102,11 +113,16 @@ export class Game {
     return -1;
   }
 
+  /** The colour a cell needs next: its drum's base coat first, then its own colour. */
+  wantAt(cell: number): ColorId {
+    return this.needsBase[cell] ? this.drumBase.get(cell)! : this.level.pixels[cell];
+  }
+
   /** The cell a single pichkari of this colour at this position would hit now, or -1. */
   targetFor(pos: number, color: ColorId): number {
     const cell = this.frontCell(pos);
     if (cell < 0 || this.clouded[cell]) return -1;
-    return this.level.pixels[cell] === color ? cell : -1;
+    return this.wantAt(cell) === color ? cell : -1;
   }
 
   /** Mixed colour made by these two colours, or -1. */
@@ -125,7 +141,7 @@ export class Game {
       if (fired.has(s.uid) || s.shots <= 0) continue;
       const cell = this.frontCell(s.pos);
       if (cell < 0 || this.clouded[cell]) continue;
-      const want = this.level.pixels[cell];
+      const want = this.wantAt(cell);
       let partner: Shooter | undefined;
       if (want !== s.color) {
         if (!this.mixes.length) continue;
@@ -139,9 +155,13 @@ export class Game {
         );
         if (!partner) continue;
       }
-      this.painted[cell] = 1;
-      this.remaining--;
-      newlyPainted.push(cell);
+      const base = !!this.needsBase[cell];
+      if (base) this.needsBase[cell] = 0;
+      else {
+        this.painted[cell] = 1;
+        this.remaining--;
+        newlyPainted.push(cell);
+      }
       spend(s);
       fired.add(s.uid);
       if (partner) {
@@ -156,6 +176,7 @@ export class Game {
         color: want,
         fromPos: s.pos,
         ...(partner ? { partner: partner.uid } : {}),
+        ...(base ? { base: true as const } : {}),
       });
     }
     this.clearCloudsAround(newlyPainted, events);
@@ -200,6 +221,8 @@ export class Game {
   balloonCells(cell: number): number[] {
     const color = this.level.pixels[cell];
     if (this.status !== 'playing' || color === undefined || color < 0 || this.painted[cell]) return [];
+    // A rain drum still waiting for its base coat can't take its final colour yet.
+    if (this.needsBase[cell]) return [];
     // Mixed colours are made by two pichkaris together; a balloon can't stand in for both.
     if ((this.level.mixes ?? []).some((m) => m.result === color)) return [];
     const cx = cell % this.width;
@@ -209,7 +232,7 @@ export class Game {
       for (let x = cx - 1; x <= cx + 1; x++) {
         if (x < 0 || y < 0 || x >= this.width || y >= this.height) continue;
         const c = y * this.width + x;
-        if (!this.painted[c] && this.level.pixels[c] === color) out.push(c);
+        if (!this.painted[c] && !this.needsBase[c] && this.level.pixels[c] === color) out.push(c);
       }
     }
     // Shots come only from plain pichkaris: taking one from a toli would break its colour
@@ -290,7 +313,9 @@ export class Game {
       for (let j = 0; j < 8 && i + j < this.painted.length; j++) b |= this.painted[i + j] << j;
       paint += String.fromCharCode(b + 48);
     }
-    return `${lanes}|${track}|${paint}`;
+    let coats = '';
+    for (const d of this.level.drums ?? []) coats += this.needsBase[d.cell];
+    return `${lanes}|${track}|${paint}|${coats}`;
   }
 
   clone(): Game {
@@ -299,6 +324,7 @@ export class Game {
     (g as { painted: Uint8Array }).painted = new Uint8Array(this.painted);
     (g as { clouded: Uint8Array }).clouded = new Uint8Array(this.clouded);
     // Toli colour lists are never changed, so clones can share them.
+    (g as { needsBase: Uint8Array }).needsBase = new Uint8Array(this.needsBase);
     (g as { lanes: PichkariSpec[][] }).lanes = this.lanes.map((l) => l.map((p) => ({ ...p })));
     g.track = this.track.map((s) => ({ ...s }));
     return g;
@@ -330,6 +356,7 @@ export function requiredShots(level: LevelData): Map<ColorId, number> {
   const need = new Map<ColorId, number>();
   const add = (c: ColorId, n: number) => need.set(c, (need.get(c) ?? 0) + n);
   const mixes = level.mixes ?? [];
+  for (const d of level.drums ?? []) add(d.base, 1);
   for (const c of level.pixels) {
     if (c < 0) continue;
     const m = mixes.find((r) => r.result === c);
@@ -352,6 +379,14 @@ export function validateLevelShape(level: LevelData): void {
   }
   for (const c of level.clouds ?? []) {
     if (pixels[c] === undefined || pixels[c] < 0) throw new Error(`${level.id}: cloud on empty cell ${c}`);
+  }
+  const drumCells = new Set<number>();
+  for (const d of level.drums ?? []) {
+    const own = pixels[d.cell];
+    if (own === undefined || own < 0) throw new Error(`${level.id}: drum on empty cell ${d.cell}`);
+    if (d.base === own || d.base < 0 || d.base >= palette.length) throw new Error(`${level.id}: bad drum base on cell ${d.cell}`);
+    if (drumCells.has(d.cell)) throw new Error(`${level.id}: two drums on cell ${d.cell}`);
+    drumCells.add(d.cell);
   }
   const need = requiredShots(level);
   const have = new Map<number, number>();

@@ -131,3 +131,32 @@ describe('earning balloons', () => {
     expect(d.balloons).toBe(0);
   });
 });
+
+describe('water balloon and rain drums', () => {
+  // 3x1 strip of colour 0; the middle cell is a drum that needs a colour-1 base coat first.
+  const lvl: LevelData = {
+    id: 'bd', name: 'bd', palette: ['#e0218a', '#ff9933'], slots: 2, width: 3, height: 1,
+    pixels: [0, 0, 0],
+    lanes: [[{ color: 0, shots: 3 }], [{ color: 1, shots: 1 }]],
+    drums: [{ cell: 1, base: 1 }],
+  };
+  const shots = (g: Game, c: number) => g.lanes.flat().filter((p) => p.color === c).reduce((n, p) => n + p.shots, 0);
+
+  it('skips an uncoated drum next to the throw: it keeps needing its base, and its shots are untouched', () => {
+    const g = new Game(lvl);
+    expect(g.balloonCells(0)).toEqual([0]);
+    g.balloon(0);
+    expect(g.painted[0]).toBe(1);
+    expect(g.painted[1]).toBe(0);
+    expect(g.needsBase[1]).toBeTruthy();
+    expect(shots(g, 0)).toBe(2);
+    expect(shots(g, 1)).toBe(1);
+  });
+
+  it('a throw aimed at an uncoated drum paints nothing', () => {
+    const g = new Game(lvl);
+    expect(g.balloonCells(1)).toEqual([]);
+    expect(g.balloon(1)).toEqual([]);
+    expect(shots(g, 0)).toBe(3);
+  });
+});

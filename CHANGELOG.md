@@ -4,6 +4,12 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Rain drums
+- New mechanic from level 56: rain drum squares need two coats, first the colour they show, then the colour of their dot. The base coat uses a shot but the square still blocks the line until its final coat lands.
+- Drum squares have a double frame and a dot in their final colour. After the base coat they fill with the base colour, and the marks go when the final coat lands. Colour-blind symbols show the colour needed next.
+- 12 levels (57, 63, 66 ... 99, every third non-breather level from 56) now have drums; every other level is unchanged and all are solver-proven winnable. Best times saved on those 12 levels were set on the old puzzle.
+- A one-time tip points at the first drum.
+
 ### Toli pichkari
 - New mechanic from level 41: the toli (group) pichkari carries three colours and fires them in a fixed order, one shot each, then starts over. Its reservoir is drawn in three stripes with a ring on the colour that fires next; on the track-spaces bar it shows as a three-colour wedge. Colour-blind symbols appear on each stripe.
 - 15 levels (41, 44, 47 ... 98, every third non-breather level) now have one toli; every other level is unchanged. All are solver-proven winnable. Best times saved on those 15 levels were set on the old puzzle, so a new run may not beat them.
