@@ -1,5 +1,7 @@
 import type { Lang } from './strings';
 import { recordDaily, type StreakState } from '../core/daily';
+import { addPlayDay, seasonKey } from '../core/festivalWeek';
+import type { Festival } from '../core/festivals';
 
 export type Speed = 'slow' | 'normal' | 'fast';
 
@@ -11,6 +13,8 @@ export interface SaveData {
   tips: Record<string, true>;
   /** Water balloons in hand (booster). */
   balloons: number;
+  /** Festival week: IST days with a finished picture, per season ("holi-2027"). */
+  festivalDays: Record<string, string[]>;
   settings: { sound: boolean; music: boolean; symbols: boolean; speed: Speed; lang: Lang; relax: boolean; vibration: boolean };
 }
 
@@ -31,6 +35,7 @@ function defaults(): SaveData {
     tips: {},
     balloons: BALLOON_START,
     daily: { lastDay: 0, streak: 0, best: 0, tokens: 0, results: {} },
+    festivalDays: {},
     settings: { sound: true, music: true, symbols: false, speed: 'normal', lang: hindi ? 'hi' : 'en', relax: false, vibration: true },
   };
 }
@@ -44,7 +49,7 @@ export function load(): SaveData {
     if (raw) {
       const d = JSON.parse(raw) as SaveData;
       const base = defaults();
-      cache = { ...base, ...d, tips: d.tips ?? {}, daily: { ...base.daily, ...d.daily }, settings: { ...base.settings, ...d.settings } };
+      cache = { ...base, ...d, tips: d.tips ?? {}, festivalDays: d.festivalDays ?? {}, daily: { ...base.daily, ...d.daily }, settings: { ...base.settings, ...d.settings } };
       return cache;
     }
   } catch {
@@ -82,6 +87,20 @@ export function markCompleted(levelId: string, ticks: number): boolean {
   save();
   onProgress?.();
   return earned;
+}
+
+/** Counts today towards the festival week of the season that is on. Returns the season's days. */
+export function markFestivalDay(f: Festival, y: number, m: number, d: number): string[] {
+  const s = load();
+  const key = seasonKey(f, y, m, d);
+  s.festivalDays[key] = addPlayDay(s.festivalDays[key], y, m, d);
+  save();
+  return s.festivalDays[key];
+}
+
+/** The play days of the season that is on (empty when none). */
+export function festivalDays(f: Festival, y: number, m: number, d: number): string[] {
+  return load().festivalDays[seasonKey(f, y, m, d)] ?? [];
 }
 
 /** Gives a balloon back (Undo of a throw). May go over the cap, so it is never lost. */

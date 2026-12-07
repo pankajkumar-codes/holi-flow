@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { isLevelData } from '../core/levelCheck';
 import { LEVELS } from './levels';
 import { STRINGS } from './strings';
-import { load } from './storage';
+import { festivalDays, load } from './storage';
 import * as sfx from './audio';
 import { reducedMotion } from './feel';
 import { THEME, W, button, hexToInt, text } from './theme';
@@ -10,7 +10,7 @@ import { CHAPTERS, LEVELS_PER_CHAPTER } from '../levels/plan';
 import { openSettings } from './settingsSheet';
 import { showSignedInToast } from './signupSheet';
 import type { LevelData } from '../core/types';
-import { currentFestival, festivalLevels } from './festivalLevels';
+import { currentFestival, festivalLevels, packState, today as festToday } from './festivalLevels';
 import { dailyLevel, dailyNumber, liveStreak, msUntilNextDaily } from '../core/daily';
 import { online } from './api';
 import { joinFromLink } from './mohalla';
@@ -130,7 +130,10 @@ export class MenuScene extends Phaser.Scene {
     if (fest) {
       // Festival season: the tagline becomes a pill that opens the pack.
       const pics = festivalLevels(fest.id);
-      const left = pics.filter((l) => !s.completed[l.id]).length;
+      const { y, m, d } = festToday();
+      const state = packState(fest, festivalDays(fest, y, m, d));
+      // Only pictures open today count as new; the rest open through the season.
+      const left = pics.filter((l, k) => state[k].open && !s.completed[l.id]).length;
       const label = (left ? t.festivalPill.replace('{n}', `${left}`) : t.festivalPillDone).replace('{f}', fest.name[s.settings.lang]);
       const lt = text(this, W / 2 + 16, 172, label, 24, '#ffffff', '800');
       const pw = lt.width + 76;

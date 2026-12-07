@@ -8,7 +8,7 @@ import { spotAt } from '../core/track';
 import { LEVELS, levelName } from './levels';
 import { STRINGS, type Strings } from './strings';
 import { openSignup, showSignedInToast, shouldAskSignup } from './signupSheet';
-import { load, markCompleted, markDaily, tipSeen, markTip, spendBalloon, refundBalloon, BALLOON_FROM_LEVEL, type Speed } from './storage';
+import { festivalDays, load, markCompleted, markDaily, markFestivalDay, tipSeen, markTip, spendBalloon, refundBalloon, BALLOON_FROM_LEVEL, type Speed } from './storage';
 import { dailyLevel, liveStreak, shareText } from '../core/daily';
 import * as sfx from './audio';
 import { drawSymbol, symbolInk } from './symbols';
@@ -18,7 +18,8 @@ import { Coach, type CoachHost } from './coach';
 import { online, submitDaily } from './api';
 import { rewindLast } from '../core/rewind';
 import { social } from './mohalla';
-import { festivalLevels } from './festivalLevels';
+import { currentFestival, festivalLevels, packState, today } from './festivalLevels';
+import { WEEK_DAYS } from '../core/festivalWeek';
 import { FESTIVALS } from '../core/festivals';
 import { track, type EventName } from './telemetry';
 import { platform } from '../platform';
@@ -1093,6 +1094,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       if (!before && chapterLevels.every((l) => load().completed[l.id])) platform().happyTime();
     }
     this.log('level_win', { level: this.level.id, ticks: this.game2.tick, deploys: this.game2.deploys });
+    if (!this.custom) this.countFestivalDay();
     platform().gameplayStop();
     sfx.bloom();
     buzz('win');
@@ -1119,6 +1121,29 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       }
     });
     this.time.delayedCall(950, () => this.endSheet(true));
+  }
+
+  /** The next picture of the pack is open today (later ones open through the season). */
+  private nextFestivalOpen(): boolean {
+    const fest = FESTIVALS.find((f) => f.id === this.festival);
+    if (!fest || this.festivalIndex + 1 >= festivalLevels(fest.id).length) return false;
+    const { y, m, d } = today();
+    return packState(fest, festivalDays(fest, y, m, d))[this.festivalIndex + 1]?.open ?? false;
+  }
+
+  /** Festival week: any finished picture during a season counts the day (once a day). */
+  private countFestivalDay(): void {
+    const fest = currentFestival();
+    if (!fest) return;
+    const { y, m, d } = today();
+    const before = festivalDays(fest, y, m, d).length;
+    const after = markFestivalDay(fest, y, m, d).length;
+    if (after === before) return;
+    this.log('festival_day', { festival: fest.id, days: after });
+    const reward = festivalLevels(fest.id).find((l) => l.reward);
+    if (!reward || before >= WEEK_DAYS) return;
+    const name = fest.name[load().settings.lang];
+    this.toast(after >= WEEK_DAYS ? this.t.weekDone.replace('{f}', name).replace('{p}', levelName(reward, load().settings.lang)) : this.t.weekDay.replace('{f}', name).replace('{n}', `${after}`).replace('{w}', `${WEEK_DAYS}`));
   }
 
   private onLose(): void {
@@ -1196,7 +1221,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       add(text(this, W / 2, top + 52, t.won, 52, THEME.accentHex, '800'));
       add(text(this, W / 2, top + 100, `${t.wonSub} · ${this.game2.deploys} ${t.pichkaris} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 24, THEME.softHex, '600'));
       if (this.earnedBalloon) add(text(this, W / 2, top + 136, t.balloonEarned, 24, THEME.brandDarkHex, '800'));
-      const hasNext = this.custom ? false : this.festival ? this.festivalIndex + 1 < festivalLevels(this.festival).length : this.levelIndex + 1 < LEVELS.length;
+      const hasNext = this.custom ? false : this.festival ? this.nextFestivalOpen() : this.levelIndex + 1 < LEVELS.length;
       // Optional sign-up ask after the 5th (and 20th) picture, before moving on.
       const thenGo = (go: () => void) => () => {
         const ask = this.custom ? null : shouldAskSignup();

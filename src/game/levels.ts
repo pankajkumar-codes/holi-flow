@@ -1,6 +1,7 @@
 import type { LevelData } from '../core/types';
 import data from '../levels/levels.json';
 import { DRAWN } from '../levels/drawn';
+import { HOLI_DRAWN } from '../levels/drawnHoli';
 
 export const LEVELS = data as LevelData[];
 
@@ -15,7 +16,7 @@ const HI_WORDS: Record<string, string> = {
   Gubbare: 'गुब्बारे', 'Chaand sitara': 'चाँद सितारा', Fanoos: 'फ़ानूस', 'Sheer khurma': 'शीर ख़ुरमा',
   'Onam pookalam': 'ओणम पूकलम', 'Chundan vallam': 'चुंडन वल्लम', Sadya: 'सद्या', 'Akash kandil': 'आकाश कंदील',
   Phuljhadi: 'फुलझड़ी', 'Diwali rangoli': 'दिवाली रंगोली', 'Christmas tree': 'क्रिसमस ट्री', Gift: 'तोहफ़ा', 'Plum cake': 'प्लम केक',
-  ...Object.fromEntries(DRAWN.map((p) => [p.name, p.hi])),
+  ...Object.fromEntries([...DRAWN, ...HOLI_DRAWN].map((p) => [p.name, p.hi])),
 };
 
 /** Level name in the player's language. Pattern names end in a number ("Rangoli 4"). */
