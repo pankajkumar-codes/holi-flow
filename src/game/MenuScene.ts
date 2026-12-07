@@ -14,6 +14,8 @@ import { currentFestival, festivalLevels } from './festivalLevels';
 import { dailyLevel, dailyNumber, liveStreak, msUntilNextDaily } from '../core/daily';
 import { online } from './api';
 import { joinFromLink } from './mohalla';
+import { drawStar } from './draw';
+import { starTotal } from '../core/stars';
 
 /** Draw a level's picture into a box: painted, or a faint silhouette. */
 export function drawThumb(g: Phaser.GameObjects.Graphics, lvl: LevelData, cx: number, cy: number, box: number, painted: boolean, alpha = 1): void {
@@ -255,6 +257,9 @@ export class ChapterScene extends Phaser.Scene {
     const pbar = this.add.graphics();
     pbar.fillStyle(THEME.cardSunk, 1).fillRoundedRect(160, 120, 400, 16, 8);
     if (done) pbar.fillStyle(THEME.accent, 1).fillRoundedRect(160, 120, Math.max(16, (400 * done) / levels.length), 16, 8);
+    const st = starTotal(levels.map((l) => l.id), s.completed);
+    drawStar(pbar, 594, 128, 14, true);
+    text(this, 614, 128, `${st.got}/${st.max}`, 22, THEME.softHex, '800').setOrigin(0, 0.5);
 
     const cols = 4;
     const tw = 152;
@@ -279,6 +284,8 @@ export class ChapterScene extends Phaser.Scene {
       }
       if (!unlocked) lockIcon(this, x + tw - 30, y + th - 26);
       if (isDone) {
+        const got = s.completed[lvl.id].stars ?? 1;
+        for (let n = 0; n < 3; n++) drawStar(g, x + 22 + n * 20, y + 20, 9, n < got);
         g.fillStyle(0x30ab5f, 1).fillCircle(x + tw - 22, y + 22, 16);
         g.lineStyle(4, 0xffffff, 1).beginPath().moveTo(x + tw - 30, y + 22).lineTo(x + tw - 24, y + 28).lineTo(x + tw - 13, y + 17).strokePath();
       }

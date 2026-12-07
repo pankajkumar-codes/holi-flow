@@ -80,3 +80,19 @@ export function badge(scene: Phaser.Scene, x: number, y: number, n: number, size
 export function setBadge(c: Phaser.GameObjects.Container, n: number): void {
   (c.getByName('n') as Phaser.GameObjects.Text).setText(`${n}`);
 }
+
+/** A five-point star centred on (x, y), filled (earned) or a soft outline (not yet). */
+export function drawStar(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, earned: boolean): void {
+  const pts: Phaser.Math.Vector2[] = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 ? r * 0.45 : r;
+    pts.push(new Phaser.Math.Vector2(x + Math.cos(a) * rr, y + Math.sin(a) * rr));
+  }
+  if (earned) {
+    g.fillStyle(0xf1a305, 1).fillPoints(pts.map((p) => new Phaser.Math.Vector2(p.x, p.y + Math.max(2, r * 0.12))), true);
+    g.fillStyle(0xffe111, 1).fillPoints(pts, true);
+  } else {
+    g.fillStyle(0xeadfcc, 1).fillPoints(pts, true);
+  }
+}

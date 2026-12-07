@@ -3,7 +3,8 @@
  * a second device never loses a level or a streak.
  */
 export interface Progress {
-  completed: Record<string, { bestTicks: number; at: string }>;
+  /** stars: 1-3, missing on saves from before stars (counts as 1). */
+  completed: Record<string, { bestTicks: number; at: string; stars?: number }>;
   daily: { lastDay: number; streak: number; best: number; tokens: number; results: Record<number, number> };
 }
 
@@ -21,6 +22,8 @@ export function sanitizeProgress(x: unknown): Progress {
     const t = Number(r.bestTicks);
     if (!Number.isFinite(t) || t < 0) continue;
     out.completed[id] = { bestTicks: Math.floor(t), at: typeof r.at === 'string' ? r.at.slice(0, 32) : '' };
+    const st = Number(r.stars);
+    if (Number.isInteger(st) && st >= 1 && st <= 3) out.completed[id].stars = st;
   }
   const d = o.daily && typeof o.daily === 'object' ? (o.daily as Record<string, unknown>) : {};
   const n = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.floor(Number(v)) : 0);
@@ -33,7 +36,11 @@ export function sanitizeProgress(x: unknown): Progress {
 export function mergeProgress(a: Progress, b: Progress): Progress {
   const completed = { ...a.completed };
   for (const [id, v] of Object.entries(b.completed)) {
-    if (!completed[id] || v.bestTicks < completed[id].bestTicks) completed[id] = v;
+    const prev = completed[id];
+    if (!prev || v.bestTicks < prev.bestTicks) completed[id] = v;
+    // Stars are kept at their best on either device, whichever time is kept.
+    const stars = Math.max(prev?.stars ?? 0, v.stars ?? 0);
+    if (stars) completed[id] = { ...completed[id], stars };
   }
   // The streak record that was played most recently is the live one.
   const newer = b.daily.lastDay > a.daily.lastDay || (b.daily.lastDay === a.daily.lastDay && b.daily.streak > a.daily.streak) ? b.daily : a.daily;

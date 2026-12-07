@@ -12,8 +12,9 @@ import { load, markCompleted, markDaily, tipSeen, markTip, spendBalloon, refundB
 import { dailyLevel, liveStreak, shareText } from '../core/daily';
 import * as sfx from './audio';
 import { drawSymbol, symbolInk } from './symbols';
-import { THEME, W, button, hexToInt, hint, text } from './theme';
-import { badge, darken, drawPichkari, edgeFor, pichkariSymbolAt, setBadge } from './draw';
+import { H, THEME, W, button, hexToInt, hint, text } from './theme';
+import { badge, darken, drawPichkari, drawStar, edgeFor, pichkariSymbolAt, setBadge } from './draw';
+import { starsFor } from '../core/stars';
 import { Coach, type CoachHost } from './coach';
 import { online, submitDaily } from './api';
 import { rewindLast } from '../core/rewind';
@@ -95,6 +96,9 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   balloonArmed = false;
   private aimToast?: () => void;
   private earnedBalloon = false;
+  /** Most pichkaris on the track at once this attempt (for the track-space star). */
+  private maxOnTrack = 0;
+  private starRun: ReturnType<typeof starsFor> | null = null;
   private balloonBtn: Phaser.GameObjects.Container | null = null;
   /** A level from the developer editor: no progress is saved and there is no "next". */
   private custom: LevelData | null = null;
@@ -159,6 +163,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.balloonArmed = false;
     this.balloonBtn = null;
     this.earnedBalloon = false;
+    this.maxOnTrack = 0;
+    this.starRun = null;
   }
 
   get t(): Strings {
@@ -207,6 +213,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.renderLanes();
     this.syncShootersIfNew();
     this.coach = new Coach(this);
+    this.maxOnTrack = this.game2.track.length;
     if (this.undone) {
       this.toast(this.t.undoneToast);
       // Any tap on the board or queue carries on; the top-bar buttons do not.
@@ -885,6 +892,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     const ev = this.game2.deploy(lane);
     if (!ev.length) return;
     this.moveLog.push({ tick, lane });
+    this.maxOnTrack = Math.max(this.maxOnTrack, this.game2.track.length);
     buzz('deploy');
     if (this.game2.deploys >= 3 && !tipSeen('taps3')) markTip('taps3');
     this.handleEvents(ev);
@@ -1088,7 +1096,9 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       const chapter = this.level.chapter ?? 0;
       const chapterLevels = LEVELS.filter((l) => (l.chapter ?? 0) === chapter);
       const before = chapterLevels.every((l) => load().completed[l.id]);
-      this.earnedBalloon = markCompleted(this.level.id, this.game2.tick);
+      // Undo and balloons both count as help; the track-space star needs a free space all the way.
+      this.starRun = starsFor({ helped: this.undone || this.moveLog.some((m) => m.lane < 0), maxOnTrack: this.maxOnTrack, slots: this.game2.slots, relax: this.game2.relax });
+      this.earnedBalloon = markCompleted(this.level.id, this.game2.tick, this.starRun.stars);
       // A celebration moment for portals: finishing a whole chapter, not every picture.
       if (!before && chapterLevels.every((l) => load().completed[l.id])) platform().happyTime();
     }
@@ -1118,7 +1128,54 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
         this.emitter.explode(4, cx + Math.cos(a) * R, cy + Math.sin(a) * R);
       }
     });
-    this.time.delayedCall(950, () => this.endSheet(true));
+    // The finished picture grows to fill the screen for a moment, with a second and third
+    // burst of colour, then settles back for the sheet.
+    if (!still) {
+      const cam = this.cameras.main;
+      const z = Math.min(1.45, (W - 40) / (this.level.width * this.cs), 760 / (this.level.height * this.cs));
+      this.time.delayedCall(650, () => {
+        cam.pan(cx, cy, 450, 'Sine.easeInOut');
+        if (z > 1.02) cam.zoomTo(z, 450, 'Sine.easeInOut');
+      });
+      for (const [at, n] of [[1000, 6], [1300, 8]] as const) {
+        this.time.delayedCall(at, () => {
+          const pal = this.level.palette.filter((_, i) => this.level.pixels.includes(i));
+          for (let i = 0; i < 14; i++) {
+            this.emitter.setParticleTint(hexToInt(pal[i % pal.length]));
+            this.emitter.explode(n, cx + Phaser.Math.Between(-160, 160), cy + Phaser.Math.Between(-160, 160));
+          }
+        });
+      }
+      this.time.delayedCall(1600, () => {
+        cam.pan(W / 2, H / 2, 300, 'Sine.easeInOut');
+        cam.zoomTo(1, 300, 'Sine.easeInOut');
+      });
+      this.time.delayedCall(1950, () => {
+        cam.setZoom(1).centerOn(W / 2, H / 2);
+        this.endSheet(true);
+      });
+    } else this.time.delayedCall(950, () => this.endSheet(true));
+  }
+
+  /** Three stars over the top of the win sheet, each with what it was for. */
+  private showStars(run: ReturnType<typeof starsFor>, top: number, add: (o: Phaser.GameObjects.GameObject & { setDepth: (d: number) => unknown }) => void): void {
+    const t = this.t;
+    const got = [true, run.noHelp, run.spare];
+    const labels = [t.starDone, t.starNoHelp, this.game2.relax ? t.starRelax : t.starSpare];
+    const still = reducedMotion();
+    got.forEach((on, i) => {
+      const x = W / 2 + (i - 1) * 150;
+      const y = top - 92;
+      const g = this.add.graphics();
+      g.fillStyle(0xffffff, 0.92).fillRoundedRect(-66, -44, 132, 104, 22);
+      drawStar(g, 0, -6, 32, on);
+      const c = this.add.container(x, y, [g, text(this, 0, 42, labels[i], 18, on ? THEME.inkHex : THEME.softHex, '700')]);
+      add(c);
+      if (!still) {
+        c.setScale(0);
+        this.tweens.add({ targets: c, scale: 1, duration: 260, delay: 250 + i * 220, ease: 'Back.Out', onStart: () => on && sfx.tap() });
+      }
+    });
   }
 
   private onLose(): void {
@@ -1196,6 +1253,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       add(text(this, W / 2, top + 52, t.won, 52, THEME.accentHex, '800'));
       add(text(this, W / 2, top + 100, `${t.wonSub} · ${this.game2.deploys} ${t.pichkaris} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 24, THEME.softHex, '600'));
       if (this.earnedBalloon) add(text(this, W / 2, top + 136, t.balloonEarned, 24, THEME.brandDarkHex, '800'));
+      if (this.starRun) this.showStars(this.starRun, top, add);
       const hasNext = this.custom ? false : this.festival ? this.festivalIndex + 1 < festivalLevels(this.festival).length : this.levelIndex + 1 < LEVELS.length;
       // Optional sign-up ask after the 5th (and 20th) picture, before moving on.
       const thenGo = (go: () => void) => () => {
