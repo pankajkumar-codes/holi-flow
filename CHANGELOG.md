@@ -9,6 +9,16 @@ Player-facing changes, newest first. One entry per pull request.
 - Tapping a blank part of the white settings sheet no longer closes it. The dark area above it, Done and Esc still do (QA3-3).
 - Esc closes the settings sheet on desktop, like Done (QA3-4).
 
+### CI: boot the leaderboard server
+- CI now starts the API in the real Cloudflare Workers runtime (`wrangler dev`, local database) and checks that it answers. A start-up error like QA3-1 now fails CI instead of waiting for QA or a deploy. Run it locally with `npm run smoke:worker`.
+
+### Fix: the leaderboard server can start
+- The server's entry file exported a constant, which the Cloudflare Workers runtime refuses at start-up, so the boards could not have gone live. A new entry file, `worker/src/entry.ts`, exports only the request handler, and `wrangler.toml` points at it. Found by QA-3 (QA3-1).
+- A new unit test fails if the entry file ever exports anything else, or if wrangler stops pointing at it.
+
+### Tests: keyboard listeners
+- New browser test: after a level is restarted several times (as Retry and Undo do), one key press still sends exactly one pichkari. No player-facing change.
+
 ### Less motion: hint pulse and locked chapters
 - With reduce motion on, the "these squares are still left" hint in the level 1 coach now dims the squares once instead of sending a growing wave across the picture.
 - Tapping a locked chapter dims it briefly instead of shaking it.
