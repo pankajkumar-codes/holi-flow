@@ -23,3 +23,18 @@ export function buzz(kind: Buzz): void {
 export function reducedMotion(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
+
+/**
+ * How a sheet comes on screen: a slide up from `fromY` normally, or a quick fade in place
+ * when the player asked for less motion.
+ */
+export function sheetIn(fromY: number, still = reducedMotion()): { y: number; alpha: number; tween: Record<string, unknown> } {
+  return still
+    ? { y: 0, alpha: 0, tween: { alpha: 1, duration: 120 } }
+    : { y: fromY, alpha: 1, tween: { y: 0, duration: 240, ease: 'Cubic.Out' } };
+}
+
+/** The matching way off screen. */
+export function sheetOut(toY: number, still = reducedMotion()): Record<string, unknown> {
+  return still ? { alpha: 0, duration: 100 } : { y: toY, duration: 200, ease: 'Cubic.In' };
+}

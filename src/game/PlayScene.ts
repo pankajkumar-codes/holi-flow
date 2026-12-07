@@ -23,7 +23,7 @@ import { FESTIVALS } from '../core/festivals';
 import { track } from './telemetry';
 import { platform } from '../platform';
 import { openSettings } from './settingsSheet';
-import { buzz, reducedMotion } from './feel';
+import { buzz, reducedMotion, sheetIn } from './feel';
 import { PaintFx, paintStyle } from './paintStyles';
 
 const TICK_MS: Record<Speed, number> = { slow: 95, normal: 60, fast: 38 };
@@ -851,7 +851,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     sfx.tap();
     if (this.game2.track.length >= this.game2.slots) {
       buzz('blocked');
-      this.tweens.add({ targets: card, x: card.x + 10, duration: 40, yoyo: true, repeat: 2 });
+      if (!reducedMotion()) this.tweens.add({ targets: card, x: card.x + 10, duration: 40, yoyo: true, repeat: 2 });
       this.tweens.add({ targets: this.slotLayer, alpha: 0.3, duration: 90, yoyo: true, repeat: 1 });
       return;
     }
@@ -1196,8 +1196,9 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       add(button(this, W / 2, top + 440, 520, 88, t.menu, toMenu, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
     }
     const c = this.add.container(0, 0, items).setDepth(30);
-    c.y = 600;
-    this.tweens.add({ targets: c, y: 0, duration: 240, ease: 'Cubic.Out' });
+    const enter = sheetIn(600);
+    c.setPosition(0, enter.y).setAlpha(enter.alpha);
+    this.tweens.add({ targets: c, ...enter.tween });
   }
 
   // ---------- loop ----------

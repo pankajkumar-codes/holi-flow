@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buzz, canVibrate, reducedMotion } from '../src/game/feel';
+import { buzz, canVibrate, reducedMotion, sheetIn, sheetOut } from '../src/game/feel';
 import { load } from '../src/game/storage';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -35,5 +35,20 @@ describe('reduced motion', () => {
     expect(reducedMotion()).toBe(true);
     vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
     expect(reducedMotion()).toBe(false);
+  });
+});
+
+describe('sheets', () => {
+  it('slide up normally', () => {
+    const e = sheetIn(600, false);
+    expect(e).toMatchObject({ y: 600, alpha: 1, tween: { y: 0 } });
+    expect(sheetOut(600, false)).toMatchObject({ y: 600 });
+  });
+
+  it('fade in place, with no slide, when the player asked for less motion', () => {
+    const e = sheetIn(600, true);
+    expect(e).toMatchObject({ y: 0, alpha: 0, tween: { alpha: 1 } });
+    expect(e.tween).not.toHaveProperty('y');
+    expect(sheetOut(600, true)).not.toHaveProperty('y');
   });
 });
