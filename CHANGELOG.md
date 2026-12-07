@@ -4,6 +4,11 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Bigger board
+- The picture now fills the width of the screen: the track around it is slimmer and the board box is larger, so each pixel is about half as big again on phones and on desktop.
+- Small pictures can use bigger cells than before.
+- First-time tips that point at the whole board sit over its bottom lane, so they don't cover the picture.
+
 ### Game waits while the phone is sideways
 - Holding a phone sideways already showed "Turn your phone upright to play". The game now also pauses under that message, so pichkaris don't keep running where you can't see them, and it carries on when you turn the phone back.
 - The message now covers the board's nickname field too.
