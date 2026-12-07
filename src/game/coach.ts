@@ -344,8 +344,9 @@ export class Coach {
     const bh = body.height + 44 + extra;
     const below = r ? r.centerY < H / 2 : false;
     let by = r ? (below ? r.bottom + 30 + bh / 2 : r.y - 30 - bh / 2) : 200;
-    // A big target (the whole board): sit inside its bottom edge, clear of the slot bar (QA2-11).
-    if (r && r.height > 300) by = r.bottom - bh / 2 - 24;
+    // A big target (the whole board): sit over its bottom lane, clear of the slot bar (QA2-11)
+    // and, as far as it fits, clear of the picture's last row.
+    if (r && r.height > 300) by = r.bottom - bh / 2 + 44;
     by = Phaser.Math.Clamp(by, 90 + bh / 2, H - 20 - bh / 2);
     const bx = W / 2;
     const g = scene.add.graphics();

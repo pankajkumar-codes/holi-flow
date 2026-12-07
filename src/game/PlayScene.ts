@@ -30,11 +30,12 @@ const TICK_MS: Record<Speed, number> = { slow: 95, normal: 60, fast: 38 };
 /** Extra slow while the guided level is teaching, so the player can watch (QA2-3). */
 const TUTORIAL_TICK_MS = 250;
 
-// Layout (logical 720x1280), per team/design/style-guide.md §5.
-const BOARD_CY = 520;
-const BOARD_SIZE = 540;
-const LANE_GAP = 24; // grid edge to lane inner edge
-const LANE_W = 64;
+// Layout (logical 720x1280). The board box is wider and the lane slimmer than style-guide §5,
+// so the picture fills the width of a phone.
+const BOARD_CY = 492;
+const BOARD_SIZE = 700;
+const LANE_GAP = 14; // grid edge to lane inner edge
+const LANE_W = 54;
 const SLOT_Y = 930;
 const LEGEND_Y = 1000;
 
@@ -348,7 +349,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     const { width, height } = this.level;
     // Leave room for the lane around the grid inside the board box.
     const room = BOARD_SIZE - 2 * (LANE_GAP + LANE_W);
-    this.cs = Math.floor(Math.min(56, room / Math.max(width, height)));
+    this.cs = Math.floor(Math.min(64, room / Math.max(width, height)));
     this.ring = LANE_GAP + LANE_W / 2;
     const gw = width * this.cs;
     const gh = height * this.cs;
