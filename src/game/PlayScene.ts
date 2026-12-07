@@ -68,6 +68,11 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   private chevronPhase = 0;
   private sheetOpen = false;
   private lastTap = new Map<number, number>();
+  /** Front card per lane, for keyboard taps. */
+  private laneCards: (Phaser.GameObjects.Container | null)[] = [];
+  /** Main button on the end sheet (Enter / Space presses it). */
+  private endPrimary: (() => void) | null = null;
+  private endSecondary: (() => void) | null = null;
   /** Daily Rang number when playing the daily, else 0. */
   private daily = 0;
   /** Every deploy, for server-side replay of Daily results. */
@@ -119,6 +124,9 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.cloudViews.clear();
     this.legendBox = null;
     this.sheetOpen = false;
+    this.laneCards = [];
+    this.endPrimary = null;
+    this.endSecondary = null;
   }
 
   get t(): Strings {
@@ -175,6 +183,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       this.input.on('pointerdown', release);
     }
     else this.coach.onStart();
+    this.bindKeys();
     if (!this.undone) track('level_start', { level: this.daily ? `daily-${this.daily}` : this.level.id });
     platform().gameplayStart();
     this.events.once('shutdown', () => {
@@ -182,6 +191,50 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       platform().gameplayStop();
     });
     this.cameras.main.fadeIn(160, 253, 246, 236);
+  }
+
+  // ---------- keyboard ----------
+
+  /** True on a device with a real keyboard and no touch screen: show key labels. */
+  private get keyHints(): boolean {
+    return !this.sys.game.device.input.touch;
+  }
+
+  /**
+   * Desktop and accessibility: 1-9 send the front pichkari of that lane, Space/Enter
+   * continues a tip or presses the main end-sheet button, R tries again, H shows a hint,
+   * Esc goes back.
+   */
+  private bindKeys(): void {
+    const kb = this.input.keyboard;
+    if (!kb) return;
+    kb.on('keydown', (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (this.sheetOpen) return;
+      const k = e.key;
+      if (k >= '1' && k <= '9') {
+        const lane = Number(k) - 1;
+        const card = this.laneCards[lane];
+        if (card && !this.ended) this.onLaneTap(lane, card);
+        return;
+      }
+      if (k === ' ' || k === 'Enter') {
+        e.preventDefault();
+        if (this.endShown) this.pressEnd('primary');
+        else this.coach.keyContinue();
+        return;
+      }
+      if ((k === 'r' || k === 'R') && this.endShown) this.pressEnd('secondary');
+      else if ((k === 'h' || k === 'H') && !this.ended) this.coach.showHand();
+      else if (k === 'Escape') this.leave();
+    });
+  }
+
+  /** Each end-sheet key works once, so a held or repeated key can't skip two levels. */
+  private pressEnd(which: 'primary' | 'secondary'): void {
+    const f = which === 'primary' ? this.endPrimary : this.endSecondary;
+    this.endPrimary = this.endSecondary = null;
+    f?.();
   }
 
   // ---------- CoachHost ----------
@@ -519,6 +572,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   private renderLanes(): void {
     this.laneLayer.removeAll(true);
+    this.laneCards = [];
     const lanes = this.game2.lanes;
     const y = this.queueY;
     for (let li = 0; li < this.level.lanes.length; li++) {
@@ -539,13 +593,25 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       }
       const front = this.pichkariCard(cx, y, w, 170, lane[0], true);
       this.laneLayer.add(front);
+      this.laneCards[li] = front;
+      if (this.keyHints && li < 9) {
+        // Key number in the card's top-left corner (desktop only).
+        const kg = this.add.graphics();
+        kg.fillStyle(THEME.cardSunk, 1).fillRoundedRect(-18, -18, 36, 36, 10);
+        kg.lineStyle(2, THEME.trackEdge, 1).strokeRoundedRect(-18, -18, 36, 36, 10);
+        const kc = this.add.container(cx - w / 2 + 28, y - 85 + 28, [kg, text(this, 0, -1, `${li + 1}`, 22, THEME.inkHex, '800')]);
+        this.laneLayer.add(kc);
+      }
       if (lane.length > 2) this.laneLayer.add(text(this, cx, y + 132, `+${lane.length - 2}`, 22, THEME.softHex, '700'));
       const zone = this.add.zone(cx, y, w, 170).setInteractive({ useHandCursor: true });
       zone.on('pointerdown', () => this.onLaneTap(li, front));
       this.laneLayer.add(zone);
     }
     const taps = load().tips.taps3 ? 3 : this.game2.deploys;
-    if (taps < 3) this.laneLayer.add(text(this, W / 2, y + 160, this.t.tapToPlace, 24, THEME.softHex, '700'));
+    if (taps < 3) {
+      const msg = this.keyHints ? this.t.clickOrPress.replace('{n}', `${Math.min(9, this.level.lanes.length)}`) : this.t.tapToPlace;
+      this.laneLayer.add(text(this, W / 2, y + 160, msg, 24, THEME.softHex, '700'));
+    }
   }
 
   private pichkariCard(x: number, y: number, w: number, h: number, p: PichkariSpec, front: boolean): Phaser.GameObjects.Container {
@@ -856,6 +922,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       }));
       add(button(this, W / 2 + 135, top + 200, 250, 96, t.copy, copy, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
       add(button(this, W / 2, top + 316, 520, 80, t.home, toMenu, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
+      this.endPrimary = toMenu;
     } else if (won) {
       const secs = Math.round((this.game2.tick * TICK_MS.normal) / 1000);
       add(text(this, W / 2, top + 52, t.won, 52, THEME.accentHex, '800'));
@@ -867,7 +934,10 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
         if (ask) openSignup(this, ask, go);
         else go();
       };
-      add(button(this, W / 2, top + 200, 520, 96, hasNext ? t.next : t.menu, thenGo(() => (hasNext ? this.scene.restart({ index: this.levelIndex + 1 }) : toMenu()))));
+      const goNext = thenGo(() => (hasNext ? this.scene.restart({ index: this.levelIndex + 1 }) : toMenu()));
+      add(button(this, W / 2, top + 200, 520, 96, hasNext ? t.next : t.menu, goNext));
+      this.endPrimary = goNext;
+      this.endSecondary = thenGo(() => this.restartSame());
       add(button(this, W / 2, top + 316, 520, 80, t.menu, thenGo(toMenu), { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
     } else {
       add(text(this, W / 2, top + 70, t.lost, 52, THEME.inkHex, '800'));
@@ -880,9 +950,12 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
         // Undo is the gentle way back in; starting over is still one tap away.
         add(button(this, W / 2 - 135, top + 320, 250, 96, t.undo, () => this.undoLast(), { size: 30 }));
         add(button(this, W / 2 + 135, top + 320, 250, 96, t.retry, () => this.restartSame(), { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
+        this.endPrimary = () => this.undoLast();
       } else {
         add(button(this, W / 2, top + 320, 520, 96, t.retry, () => this.restartSame()));
+        this.endPrimary = () => this.restartSame();
       }
+      this.endSecondary = () => this.restartSame();
       add(button(this, W / 2, top + 440, 520, 88, t.menu, toMenu, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
     }
     const c = this.add.container(0, 0, items).setDepth(30);
