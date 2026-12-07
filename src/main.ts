@@ -20,24 +20,26 @@ registerOffline();
 applyCvdPreview();
 
 let game: Phaser.Game | null = null;
+// Every pause (an ad break, a sideways phone) also mutes effects and the dhol music, which has
+// its own audio clock that game.pause() doesn't stop. Sound comes back from settings on resume.
 const pauses = pauseReasons(
-  () => game?.pause(),
-  () => game?.resume(),
-);
-
-// On a game portal, ads pause the game and mute it (effects and music), then put both back.
-const portal = initPortal({
-  pause() {
+  () => {
     sfx.setSoundEnabled(false);
     setMusic(false);
-    pauses.hold('ad');
+    game?.pause();
   },
-  resume() {
+  () => {
     const st = load().settings;
     sfx.setSoundEnabled(st.sound);
     setMusic(st.sound && st.music);
-    pauses.release('ad');
+    game?.resume();
   },
+);
+
+// On a game portal, ads pause the game and mute it, then put both back.
+const portal = initPortal({
+  pause: () => pauses.hold('ad'),
+  resume: () => pauses.release('ad'),
 });
 
 const start = () => {

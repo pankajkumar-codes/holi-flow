@@ -36,3 +36,23 @@ test('a sideways phone shows "turn upright" and the level waits (QA3-7)', async 
   expect(await page.evaluate(() => (window as any).__holi.scene.getScene('play').levelIndex)).toBe(1);
   expect(errors).toEqual([]);
 });
+
+test('the dhol music stops under the sideways cover and comes back upright', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'same on both; one project keeps CI short');
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript((save) => localStorage.setItem('holiflow.save.v1', JSON.stringify(save)), seen);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.waitForFunction(() => (window as any).__holi?.scene?.isActive('menu'));
+  // Browsers start audio only after a gesture: tap an empty spot at the top of the menu.
+  const box = (await page.locator('canvas').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + 6);
+  const playing = () => page.evaluate(() => (window as any).__holiMusic());
+  await expect.poll(playing).toBe(true);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect.poll(playing).toBe(false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(playing).toBe(true);
+  expect(errors).toEqual([]);
+});
