@@ -4,6 +4,9 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Told when reports hide your board name
+- If other players report your nickname and it gets hidden, the board now says "Your name was hidden after reports. Choose another." and empties the nickname field, instead of quietly showing you as "Player" while the field still had the old name.
+
 ### Less motion: hint pulse and locked chapters
 - With reduce motion on, the "these squares are still left" hint in the level 1 coach now dims the squares once instead of sending a growing wave across the picture.
 - Tapping a locked chapter dims it briefly instead of shaking it.

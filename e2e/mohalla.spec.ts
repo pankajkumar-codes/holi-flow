@@ -81,3 +81,42 @@ test('an invite link joins a mohalla; the world board starts a new one', async (
   await expect(page.locator('#nickname')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('a player whose name reports hid is told, and the field is cleared (QA3-6)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  let boards = 0;
+  await page.route('https://api.holi.test/**', async (r) => {
+    const u = new URL(r.request().url());
+    let body: unknown = { ok: true };
+    if (u.pathname.endsWith('/board')) {
+      boards++;
+      body = { rows: [{ rank: 1, nickname: 'Chotu', ticks: 900, rid: '0123456789abcdef' }, { rank: 2, nickname: 'Player', ticks: 1200, me: true, nameHidden: true }] };
+    }
+    await r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+  });
+  await page.addInitScript((save) => {
+    localStorage.setItem('holiflow.save.v1', JSON.stringify(save));
+    if (!localStorage.getItem('holiflow.social')) localStorage.setItem('holiflow.social', JSON.stringify({ nickname: 'Pinky', groups: [] }));
+  }, seen);
+  await page.goto('/');
+  await page.waitForFunction(() => !!(window as any).__holi?.scene?.isActive);
+  await page.evaluate(() => {
+    const g = (window as any).__holi;
+    g.scene.getScenes(true).forEach((s: any) => g.scene.stop(s.scene.key));
+    g.scene.start('board', {});
+  });
+  await page.waitForFunction(() => (window as any).__holi.scene.isActive('board'));
+  const noteShown = () => page.evaluate(() => (window as any).__holi.scene.getScene('board').children.list.some((o: any) => o.type === 'Text' && /hidden after reports/.test(o.text)));
+  await expect.poll(noteShown).toBe(true);
+  await expect(page.locator('#nickname')).toHaveValue('');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('holiflow.social')!).nickname)).toBe('');
+  // Said once: the board reloading later doesn't repeat it.
+  await page.waitForTimeout(3200);
+  await page.evaluate(() => (window as any).__holi.scene.getScene('board').refresh());
+  await expect.poll(() => boards).toBeGreaterThan(1);
+  await page.waitForTimeout(300);
+  expect(await noteShown()).toBe(false);
+  await page.screenshot({ path: `test-results/mohalla-hidden-${test.info().project.name}.png` });
+  expect(errors).toEqual([]);
+});

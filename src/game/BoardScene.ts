@@ -3,7 +3,7 @@ import { STRINGS, type Strings } from './strings';
 import { load } from './storage';
 import { THEME, W, button, text } from './theme';
 import { card } from './MenuScene';
-import { boardTime, createMohalla, fetchBoard, inviteLink, leaveGroup, reportName, setNickname, social, type BoardRow } from './mohalla';
+import { boardTime, createMohalla, fetchBoard, forgetHiddenNickname, inviteLink, leaveGroup, reportName, setNickname, social, type BoardRow } from './mohalla';
 
 /** Daily Rang leaderboard: the world, or a mohalla of friends joined by invite link. */
 export class BoardScene extends Phaser.Scene {
@@ -88,6 +88,12 @@ export class BoardScene extends Phaser.Scene {
     if (!rows.length) {
       this.list.add(text(this, W / 2, 556, this.tab === 'world' ? t.boardEmpty : t.mohallaEmpty, 26, THEME.softHex, '600').setWordWrapWidth(560).setAlign('center'));
       return;
+    }
+    // Reports hid the name this player chose: say so once and clear the field (QA3-6).
+    if (rows.some((r) => r.me && r.nameHidden) && forgetHiddenNickname()) {
+      const field = document.getElementById('nickname') as HTMLInputElement | null;
+      if (field) field.value = '';
+      this.flash(t.nameHidden);
     }
     rows.slice(0, 12).forEach((r, i) => {
       const y = 276 + i * 50;

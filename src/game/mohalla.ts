@@ -21,6 +21,8 @@ export interface BoardRow {
   me?: boolean;
   /** Handle for reporting this name (named rows other than your own). */
   rid?: string;
+  /** On your own row: reports hid the name you chose, so it shows as "Player". */
+  nameHidden?: boolean;
 }
 
 const CODE = /^[A-Z0-9]{6}$/;
@@ -61,6 +63,18 @@ export function setNickname(raw: string): { nickname: string; saved: Promise<unk
   s.nickname = next;
   saveSocial(s);
   return { nickname: next, saved: call('PUT', '/api/players/me', { deviceId: deviceId(), nickname: next }) };
+}
+
+/**
+ * Reports hid this device's name: forget it here too, so the field doesn't keep showing a name
+ * nobody else sees. The server already cleared it, so nothing is sent. Returns whether a name was set.
+ */
+export function forgetHiddenNickname(): boolean {
+  const s = social();
+  if (!s.nickname) return false;
+  s.nickname = '';
+  saveSocial(s);
+  return true;
 }
 
 function addGroup(code: string): void {
