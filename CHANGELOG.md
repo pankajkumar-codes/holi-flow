@@ -4,6 +4,10 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Mohalla festival challenge
+- During a festival season, mohalla members colour the pack together: the pack screen shows the mohalla's pictures against a shared goal (10 a member, between 20 and 100) and the top three names.
+- Festival pictures finished while in a mohalla are sent to the server, checked by replaying the moves, and counted once each. Nothing is sent outside a mohalla. Delete my data removes them; the privacy page says so.
+
 ### Holi 2027 pack and Holi week
 - The Holi pack grows from 3 small pictures to 12 drawn ones (about 20x20 to 24x24): gujiya, gulaal thali, water balloons, Holika fire, matki, tesu flowers, rangoli, a bucket of colour, mor pankh, a flower basket, a colour cart and a bansuri. Pictures finished in an earlier season stay finished.
 - The pack opens a few at a time: 4 on the first day of the season, one more each day, all 12 by the end (season 15-25 March 2027).

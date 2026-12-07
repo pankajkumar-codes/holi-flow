@@ -5,6 +5,10 @@
  *  POST   /api/daily/:day/result   { deviceId, nickname?, moves }  -> verified result
  *  GET    /api/daily/:day/board?group=CODE  (x-device-id: DEVICE)  -> top 50 (or a mohalla); `me` marks your row,
  *                                                                     `nameHidden` (the name) when reports hid it
+ *  POST   /api/festival/:season/result { deviceId, levelId, moves } -> verified festival picture
+ *                                                                     (season like "holi-2027", only while it is on)
+ *  GET    /api/festival/:season/board?group=CODE (x-device-id)     -> mohalla challenge: pictures per member,
+ *                                                                     the mohalla's total and its goal
  *  POST   /api/groups              { deviceId }                    -> { code }
  *  POST   /api/groups/:code/join   { deviceId }
  *  POST   /api/groups/:code/leave  { deviceId }                    -> removes this device from the mohalla
@@ -27,6 +31,29 @@ import { replay, type Move } from '../../src/core/solver';
 import { mergeProgress, sanitizeProgress } from '../../src/core/progress';
 import { verifyGoogleIdToken, type GoogleIdentity } from './google';
 import { nicknameBlocked } from '../../src/core/nickname';
+import { activeFestival, istDate } from '../../src/core/festivals';
+import { seasonKey } from '../../src/core/festivalWeek';
+import type { LevelData } from '../../src/core/types';
+import festivalData from '../../src/levels/festivals.json';
+
+const FESTIVAL_LEVELS = festivalData as (LevelData & { festival: string })[];
+
+/** Seasons that take results at a moment: today's, and yesterday's for a late send. */
+function openSeasons(now: number): string[] {
+  const out: string[] = [];
+  for (const t of [now, now - 86400000]) {
+    const f = activeFestival(new Date(t));
+    if (!f) continue;
+    const { y, m, d } = istDate(new Date(t));
+    out.push(seasonKey(f, y, m, d));
+  }
+  return out;
+}
+
+/** Mohalla Holi challenge goal: ten pictures a member, between 20 and 100. */
+export function mohallaGoal(members: number): number {
+  return Math.min(100, Math.max(20, 10 * members));
+}
 
 export interface D1Result<T> {
   results: T[];
@@ -72,7 +99,7 @@ interface AccountRow {
 
 /** Deletes every row tied to a device id. */
 async function wipeDevice(env: Env, deviceId: string): Promise<void> {
-  for (const t of ['daily_results', 'group_members', 'players']) {
+  for (const t of ['daily_results', 'festival_results', 'group_members', 'players']) {
     await env.DB.prepare(`DELETE FROM ${t} WHERE device_id = ?`).bind(deviceId).run();
   }
   await env.DB.prepare('DELETE FROM name_reports WHERE target = ? OR reporter = ?').bind(deviceId, deviceId).run();
@@ -300,6 +327,45 @@ export async function handle(req: Request, env: Env, now = Date.now(), deps: Dep
       await env.DB.prepare('DELETE FROM name_reports WHERE target = ?').bind(target.device_id).run();
     }
     return out({ reported: true, hidden });
+  }
+
+  if (req.method === 'POST' && (m = url.pathname.match(/^\/api\/festival\/([a-z]+-\d{4})\/result$/))) {
+    const season = m[1];
+    if (!openSeasons(now).includes(season)) return out({ error: 'season not open' }, 400);
+    const b = await body();
+    const deviceId = String(b.deviceId ?? '');
+    if (!ID.test(deviceId)) return out({ error: 'bad device id' }, 400);
+    if (!isMoves(b.moves)) return out({ error: 'bad moves' }, 400);
+    const festival = season.split('-')[0];
+    const level = FESTIVAL_LEVELS.find((l) => l.festival === festival && l.id === String(b.levelId ?? ''));
+    if (!level) return out({ error: 'no such picture' }, 404);
+    if (await rateLimited(env, `f:${deviceId}`, 20, 3600, now)) return out({ error: 'slow down' }, 429);
+    const g = replay(level, b.moves, 200_000);
+    if (g.status !== 'won') return out({ error: 'moves do not finish the picture' }, 422);
+    await env.DB.prepare('INSERT OR IGNORE INTO festival_results (season, device_id, level_id, created_at) VALUES (?, ?, ?, ?)').bind(season, deviceId, level.id, now).run();
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM festival_results WHERE season = ? AND device_id = ?').bind(season, deviceId).first<{ n: number }>();
+    return out({ pictures: n?.n ?? 0 });
+  }
+
+  if (req.method === 'GET' && (m = url.pathname.match(/^\/api\/festival\/([a-z]+-\d{4})\/board$/))) {
+    const season = m[1];
+    const group = url.searchParams.get('group') ?? '';
+    if (!CODE.test(group)) return out({ error: 'bad group' }, 400);
+    const me = req.headers.get('x-device-id') ?? '';
+    const members = await env.DB.prepare('SELECT COUNT(*) AS n FROM group_members WHERE code = ?').bind(group).first<{ n: number }>();
+    const rows = await env.DB.prepare(
+      `SELECT gm.device_id, p.nickname, COUNT(f.level_id) AS pictures FROM group_members gm
+       JOIN festival_results f ON f.device_id = gm.device_id AND f.season = ?
+       LEFT JOIN players p ON p.device_id = gm.device_id WHERE gm.code = ?
+       GROUP BY gm.device_id ORDER BY pictures DESC, MIN(f.created_at) ASC LIMIT 50`,
+    ).bind(season, group).all<{ device_id: string; nickname: string | null; pictures: number }>();
+    const total = rows.results.reduce((a, r) => a + r.pictures, 0);
+    return json({
+      season,
+      total,
+      goal: mohallaGoal(members?.n ?? 0),
+      rows: rows.results.map((r) => ({ nickname: r.nickname ?? 'Player', pictures: r.pictures, ...(me && r.device_id === me ? { me: true } : {}) })),
+    }, 200, { ...cors, 'cache-control': 'private, no-store' });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/groups') {

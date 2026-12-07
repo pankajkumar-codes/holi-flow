@@ -29,5 +29,11 @@ npx wrangler d1 execute holi-flow --remote --command "SELECT nickname, datetime(
 ```
 To restore a name hidden by mistake, delete its row from `hidden_names` (the player then sets it again). To block a new word, add it to `src/core/nickname.ts` and redeploy the worker.
 
+## Mohalla festival challenge (re-run the schema BEFORE deploying this worker)
+This worker version reads and writes the `festival_results` table, and *Delete my data* (`DELETE /api/me`) now deletes from it too. If the worker goes live before the table exists, every delete request fails. So, in this order:
+1. `cd worker && npx wrangler d1 execute holi-flow --remote --file=schema.sql` (adds only `festival_results`; existing tables are kept).
+2. Check it: `npx wrangler d1 execute holi-flow --remote --command "SELECT COUNT(*) FROM festival_results"` returns 0, not an error.
+3. Then `npx wrangler deploy`.
+
 ## Web game portals
 `src/platform/index.ts` is the single place for portal SDKs (gameplay start/stop, happy time, rewarded ads). Add an adapter and call `setPlatform()` in `src/main.ts` for a portal build.

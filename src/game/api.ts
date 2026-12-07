@@ -53,6 +53,11 @@ export function submitDaily(day: number, moves: Move[], nickname?: string) {
   return call<{ ticks: number; rank: number }>('POST', `/api/daily/${day}/result`, { deviceId: deviceId(), nickname: nickname || undefined, moves });
 }
 
+/** A finished festival picture, for the mohalla challenge (sent only by mohalla members). */
+export function submitFestival(season: string, levelId: string, moves: Move[]) {
+  return call<{ pictures: number }>('POST', `/api/festival/${season}/result`, { deviceId: deviceId(), levelId, moves });
+}
+
 /** Deletes this device's rows, and the whole account when a session token is given. */
 export function deleteMyData(token?: string) {
   return call<{ deleted: boolean }>('DELETE', '/api/me', { deviceId: deviceId() }, token);
