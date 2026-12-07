@@ -8,43 +8,53 @@
  * whole words.
  */
 
-/** Matched anywhere, after spaces and punctuation are taken out. */
+/**
+ * Matched inside a word (each word on its own, never across spaces). Only roots that don't
+ * turn up inside real names belong here.
+ */
 const ROOTS = [
-  'fuck', 'shit', 'bitch', 'cunt', 'pussy', 'asshole', 'ashole', 'bastard', 'slut', 'whore',
-  'nigger', 'nigga', 'faggot', 'retard', 'porn', 'penis', 'vagina', 'wank', 'twat', 'boobs', 'dildo',
+  'fuck', 'pussy', 'bitch', 'asshole', 'bastard', 'whore', 'nigger', 'nigga', 'faggot', 'retard', 'dildo',
   'chutiya', 'chutiye', 'chootiya', 'chutia', 'chutya', 'bhenchod', 'behenchod', 'benchod', 'bhanchod',
-  'madarchod', 'maderchod', 'madarchood', 'bhosdi', 'bhosda', 'bhosad', 'gandu', 'gaandu', 'lauda',
-  'lavda', 'lawda', 'lodu', 'harami', 'haraami', 'jhaant', 'jhant', 'tatte', 'chinal',
+  'madarchod', 'maderchod', 'madarchood', 'bhosdi', 'bhosda', 'bhosad', 'gandu', 'gaandu', 'lauda', 'lavda',
+  'lawda', 'lodu', 'harami', 'haraami', 'jhaant',
 ];
 
-/** Matched only as a whole word (they hide inside harmless names). */
-const WORDS = ['ass', 'sex', 'bc', 'mc', 'bsdk', 'mf', 'gand', 'gaand', 'lund', 'cock', 'dick', 'chod', 'rape', 'tits', 'chut', 'kutiya', 'randi', 'loda'];
+/**
+ * Matched only as a whole word: they hide inside ordinary names (Ishita, Harshit, Wankhede,
+ * Pornima, Gandhi, Peacock, Grape, Chinalakshmi, Brandi).
+ */
+const WORDS = [
+  'shit', 'shitty', 'bullshit', 'cunt', 'cunts', 'porn', 'porno', 'wank', 'wanker', 'twat', 'penis', 'vagina', 'boobs', 'slut',
+  'chinal', 'tatte', 'jhant', 'ass', 'sex', 'bc', 'mc', 'bsdk', 'mf', 'gand', 'gaand', 'lund', 'cock', 'dick',
+  'chod', 'rape', 'tits', 'chut', 'kutiya', 'randi', 'loda',
+];
 
-/** Devanagari, compared with the nukta removed (ड़ and ड match). */
-const DEVANAGARI = ['चूतिया', 'चुतिया', 'चूत', 'भेनचोद', 'बहनचोद', 'बहेनचोद', 'मादरचोद', 'भोसडी', 'भोसडा', 'गांडू', 'गांड', 'गाँड', 'लंड', 'लौडा', 'लोडा', 'रंडी', 'हरामी', 'चोद', 'झांट', 'कुतिया'];
-
-/** Real names that happen to contain a root (Kshitij has "shit" inside). Taken out first. */
-const ALLOW = ['kshitij', 'shitij', 'shitake', 'shiitake', 'scunthorpe', 'pennistone'];
+/** Devanagari, compared with the nukta removed (ड़ and ड match): long ones inside a word... */
+const DEV_ROOTS = ['चूतिया', 'चुतिया', 'भेनचोद', 'बहनचोद', 'बहेनचोद', 'मादरचोद', 'भोसडी', 'भोसडा', 'गांडू', 'लौडा', 'रंडी', 'हरामी', 'कुतिया'];
+/** ...and short ones only as a whole word (गांडीव, the bow in the Mahabharata, is fine). */
+const DEV_WORDS = ['चूत', 'गांड', 'गाँड', 'लंड', 'लोडा', 'चोद', 'झांट'];
 
 const LEET: Record<string, string> = { '0': 'o', '1': 'i', '!': 'i', '|': 'i', '3': 'e', '4': 'a', '@': 'a', '5': 's', $: 's', '7': 't', '8': 'b', '9': 'g' };
 
 /** Lower case, look-alike digits and symbols turned into letters, accents dropped (Latin only). */
 function latin(s: string): string {
-  return [...s.toLowerCase()].map((c) => LEET[c] ?? c).join('').normalize('NFKD').replace(/[̀-ͯ]/g, '');
+  return [...s.toLowerCase()].map((c) => LEET[c] ?? c).join('').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 }
 
 const squeeze = (s: string) => s.replace(/(.)\1+/g, '$1');
 
+function badWord(w: string): boolean {
+  const forms = [w, squeeze(w)];
+  return forms.some((f) => WORDS.includes(f) || ROOTS.some((r) => f.includes(r)));
+}
+
 /** True if the name contains a blocked word. */
 export function nicknameBlocked(name: string): boolean {
-  const l = latin(name);
-  const joined = ALLOW.reduce((s, a) => s.split(a).join(''), l.replace(/[^a-z]/g, ''));
-  const forms = [joined, squeeze(joined)];
-  if (ROOTS.some((r) => forms.some((f) => f.includes(r)))) return true;
-  const tokens = l.split(/[^a-z]+/).filter(Boolean);
-  if (tokens.some((t) => WORDS.includes(t) || WORDS.includes(squeeze(t)))) return true;
-  // Single letters spaced out ("b c", "m.c") read as one word.
-  if (tokens.length > 1 && tokens.every((t) => t.length === 1) && WORDS.includes(tokens.join(''))) return true;
-  const dev = name.normalize('NFC').replace(/[़​-‍\s._-]/g, '');
-  return DEVANAGARI.some((w) => dev.includes(w.replace(/़/g, '')));
+  const tokens = latin(name).split(/[^a-z]+/).filter(Boolean);
+  if (tokens.some(badWord)) return true;
+  // Letters spelled out one at a time ("f u c k", "b.c") read as one word.
+  if (tokens.length > 1 && tokens.every((t) => t.length === 1) && badWord(tokens.join(''))) return true;
+  const dev = name.normalize('NFC').replace(/[\u093c\u200b-\u200d]/g, '').split(/[\s._-]+/).filter(Boolean);
+  const strip = (w: string) => w.replace(/\u093c/g, '');
+  return dev.some((t) => DEV_WORDS.some((w) => t === strip(w)) || DEV_ROOTS.some((w) => t.includes(strip(w))));
 }

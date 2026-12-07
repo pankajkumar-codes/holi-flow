@@ -5,7 +5,7 @@ Player-facing changes, newest first. One entry per pull request.
 ## Unreleased
 
 ### Safer leaderboard names
-- Nicknames with swear words (English, Hindi and Hinglish, including disguises like `f.u.c.k` or `chut1ya`) are refused, both in the game and on the server. Ordinary names that contain a short bad word inside, like Gandhi, Peacock or Kshitij, are fine.
+- Nicknames with swear words (English, Hindi and Hinglish, including disguises like `f.u.c.k` or `chut1ya`) are refused, both in the game and on the server. Words are matched one at a time, so real names that contain a bad word inside (Ishita, Harshit, Wankhede, Pornima, Gandhi, Peacock) are fine.
 - A small flag next to other players' names on the board lets you report a name. After 3 players who finished that day's picture report it, the name is hidden (shown as "Player") and can't be used again by that player. The owner can review hidden names (see DEPLOY.md).
 - The privacy page now explains nicknames, the boards and reports.
 
