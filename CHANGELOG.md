@@ -4,6 +4,9 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Share the finished picture
+- After every win there is a Share picture button. It makes a square image of the finished picture with its name, your stars and "Holi Flow", and opens the phone's share sheet (WhatsApp, Instagram and so on). Where a browser can't share files, the image is saved to downloads instead.
+
 ### Stars and a bigger finish
 - Every picture now gives up to three stars: one for painting it, one for doing it without Undo or a water balloon, and one for never filling every track space. Relax mode can earn the first two.
 - The stars pop in over the win sheet with what each was for. Your best stars for a picture are kept, also across devices when signed in.
