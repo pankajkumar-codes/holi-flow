@@ -4,6 +4,9 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Balloon aim message goes away on time
+- The "Tap the picture to throw your water balloon" message now disappears as soon as the balloon is thrown or put away, instead of staying on screen for three more seconds.
+
 ### Less motion: hint pulse and locked chapters
 - With reduce motion on, the "these squares are still left" hint in the level 1 coach now dims the squares once instead of sending a growing wave across the picture.
 - Tapping a locked chapter dims it briefly instead of shaking it.
