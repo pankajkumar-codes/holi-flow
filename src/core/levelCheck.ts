@@ -1,3 +1,4 @@
+import { FESTIVALS } from './festivals';
 import type { LevelData } from './types';
 
 const int = (n: unknown, min: number, max: number): n is number => Number.isInteger(n) && (n as number) >= min && (n as number) <= max;
@@ -20,10 +21,22 @@ export function isLevelData(x: unknown): x is LevelData {
   if (!px.every((p) => int(p, -1, pal.length - 1))) return false;
   const lanes = l.lanes;
   if (!Array.isArray(lanes) || lanes.length < 1 || lanes.length > 8) return false;
-  return lanes.every(
-    (lane) =>
-      Array.isArray(lane) &&
-      lane.length <= 40 &&
-      lane.every((p) => p && typeof p === 'object' && int(p.color, 0, pal.length - 1) && int(p.shots, 1, 999) && (p.toli === undefined || (Array.isArray(p.toli) && p.toli.length > 0 && p.toli.every((c: unknown) => int(c, 0, pal.length - 1))))),
-  );
+  const colour = (c: unknown) => int(c, 0, pal.length - 1);
+  const pichkari = (p: Record<string, unknown>) => {
+    if (!p || typeof p !== 'object' || !colour(p.color) || !int(p.shots, 1, 999)) return false;
+    if (p.toli === undefined) return true;
+    const t = p.toli;
+    // A toli fires its colours in turn, starting with `color`, for whole rounds only.
+    return Array.isArray(t) && t.length > 1 && t.every(colour) && t[0] === p.color && (p.shots as number) % t.length === 0;
+  };
+  if (!lanes.every((lane) => Array.isArray(lane) && lane.length <= 40 && lane.every(pichkari))) return false;
+
+  // Optional parts: each must point at real cells and colours, or the game could crash on it.
+  const cell = (c: unknown) => int(c, 0, px.length - 1);
+  const rules = (r: unknown) => r === undefined || (Array.isArray(r) && r.every((m) => m && typeof m === 'object' && colour(m.a) && colour(m.b) && colour(m.result)));
+  if (!rules(l.mixes) || !rules(l.jodi)) return false;
+  if (l.clouds !== undefined && !(Array.isArray(l.clouds) && l.clouds.every(cell))) return false;
+  if (l.drums !== undefined && !(Array.isArray(l.drums) && l.drums.every((d) => d && typeof d === 'object' && cell(d.cell) && px[d.cell] !== -1 && colour(d.base)))) return false;
+  if (l.festival !== undefined && !FESTIVALS.some((f) => f.id === l.festival)) return false;
+  return true;
 }
