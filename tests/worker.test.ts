@@ -28,6 +28,8 @@ const DAY = dailyNumber(NOW);
 const env = (): Env => ({ DB: fakeD1(), ALLOWED_ORIGINS: 'https://holiflow.pages.dev' });
 const post = (e: Env, path: string, body: unknown) =>
   handle(new Request(`https://api.test${path}`, { method: 'POST', body: JSON.stringify(body), headers: { origin: 'https://holiflow.pages.dev' } }), e, NOW);
+const put = (e: Env, path: string, body: unknown) =>
+  handle(new Request(`https://api.test${path}`, { method: 'PUT', body: JSON.stringify(body) }), e, NOW);
 const get = (e: Env, path: string) => handle(new Request(`https://api.test${path}`), e, NOW);
 
 describe('worker API', () => {
@@ -44,6 +46,13 @@ describe('worker API', () => {
     expect(j.ticks).toBeGreaterThan(0);
     const board = (await (await get(e, `/api/daily/${DAY}/board`)).json()) as { rows: { nickname: string }[] };
     expect(board.rows[0].nickname).toBe('Pinky b');
+  });
+
+  it('keeps Hindi nicknames whole (vowel signs are marks, not junk)', async () => {
+    const e = env();
+    await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(9), nickname: 'राधा', moves });
+    const board = (await (await get(e, `/api/daily/${DAY}/board`)).json()) as { rows: { nickname: string }[] };
+    expect(board.rows[0].nickname).toBe('राधा');
   });
 
   it('rejects moves that do not finish the picture', async () => {
@@ -78,5 +87,41 @@ describe('worker API', () => {
     expect(del.status).toBe(200);
     const b3 = (await (await get(e, `/api/daily/${DAY}/board`)).json()) as { rows: unknown[] };
     expect(b3.rows.length).toBe(1);
+  });
+
+  it('a nickname set after winning shows on the board straight away, and can be cleared', async () => {
+    const e = env();
+    await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(20), moves });
+    const board = async () => ((await (await get(e, `/api/daily/${DAY}/board?me=${dev(20)}`)).json()) as { rows: { nickname: string; me?: boolean }[] }).rows;
+    expect((await board())[0]).toEqual(expect.objectContaining({ nickname: 'Player', me: true }));
+    expect((await put(e, '/api/players/me', { deviceId: dev(20), nickname: 'Chotu <3' })).status).toBe(200);
+    expect((await board())[0].nickname).toBe('Chotu 3');
+    await put(e, '/api/players/me', { deviceId: dev(20), nickname: '' });
+    expect((await board())[0].nickname).toBe('Player');
+    expect((await put(e, '/api/players/me', { deviceId: 'x', nickname: 'A' })).status).toBe(400);
+    let last = 0;
+    for (let i = 0; i < 12; i++) last = (await put(e, '/api/players/me', { deviceId: dev(20), nickname: `N${i}` })).status;
+    expect(last).toBe(429);
+  });
+
+  it('only marks your own row, and never returns device ids', async () => {
+    const e = env();
+    await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(21), moves });
+    const raw = await (await get(e, `/api/daily/${DAY}/board?me=${dev(22)}`)).text();
+    expect(raw).not.toContain('device');
+    expect(raw).not.toContain('"me"');
+  });
+
+  it('leaving a mohalla takes you off its board', async () => {
+    const e = env();
+    await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(30), moves });
+    await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(31), moves });
+    const { code } = (await (await post(e, '/api/groups', { deviceId: dev(30) })).json()) as { code: string };
+    await post(e, `/api/groups/${code}/join`, { deviceId: dev(31) });
+    const rows = async () => ((await (await get(e, `/api/daily/${DAY}/board?group=${code}`)).json()) as { rows: unknown[] }).rows;
+    expect((await rows()).length).toBe(2);
+    expect((await post(e, `/api/groups/${code}/leave`, { deviceId: dev(31) })).status).toBe(200);
+    expect((await rows()).length).toBe(1);
+    expect((await post(e, `/api/groups/ABCDE1/leave`, { deviceId: dev(31) })).status).toBe(400);
   });
 });
