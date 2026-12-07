@@ -4,6 +4,9 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### CI: boot the leaderboard server
+- CI now starts the API in the real Cloudflare Workers runtime (`wrangler dev`, local database) and checks that it answers. A start-up error like QA3-1 now fails CI instead of waiting for QA or a deploy. Run it locally with `npm run smoke:worker`.
+
 ### Fix: the leaderboard server can start
 - The server's entry file exported a constant, which the Cloudflare Workers runtime refuses at start-up, so the boards could not have gone live. A new entry file, `worker/src/entry.ts`, exports only the request handler, and `wrangler.toml` points at it. Found by QA-3 (QA3-1).
 - A new unit test fails if the entry file ever exports anything else, or if wrangler stops pointing at it.

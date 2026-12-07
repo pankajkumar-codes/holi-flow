@@ -20,6 +20,10 @@ jobs:
       - run: npm run build
       - name: Bundle size budget (3 MB)
         run: test $(du -sb dist | cut -f1) -lt 3000000
+      # Boot the API in the real Workers runtime: start-up errors (bad entry exports,
+      # bindings, compatibility flags) fail here instead of on deploy.
+      - name: Worker smoke test
+        run: npm run smoke:worker
   # Browser tests in four shards side by side, so each stays well inside its time limit.
   e2e:
     runs-on: ubuntu-latest
