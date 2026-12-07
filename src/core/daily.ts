@@ -1,8 +1,10 @@
 import type { LevelData } from './types';
 import { buildLevel } from './levelgen';
-import { makePattern, type PatternKind } from './patterns';
+import type { Picture } from './levelgen';
+import { DRAWN } from '../levels/drawn';
+import { MORE_PICTURES } from '../levels/pictures2';
 import { hashString } from './rng';
-import { solve } from './solver';
+import seedData from '../levels/dailySeeds.json';
 
 /** Day 1 of the Daily Rang, in India Standard Time. */
 const EPOCH_IST = Date.UTC(2026, 11, 1) - 5.5 * 3600_000;
@@ -18,26 +20,40 @@ export function msUntilNextDaily(now: number = Date.now()): number {
   return next - now;
 }
 
-const KINDS: PatternKind[] = ['rangoli', 'mandala', 'pookalam', 'tile'];
+/** Daily pictures: the drawn pictures of real things, up to 26 cells so a Daily stays a few minutes. */
+export const DAILY_PICTURES: Picture[] = [...MORE_PICTURES, ...DRAWN].filter((p) => p.rows.length <= 26 && Math.max(...p.rows.map((r) => r.length)) <= 26);
 const cache = new Map<number, LevelData>();
+/**
+ * Queue seeds known to solve, per Daily picture, found ahead of time by
+ * scripts/build-daily-seeds.ts (npm run daily-seeds). Building a Daily is then one quick
+ * buildLevel and no search, so phones don't stall and the worker stays inside its CPU limit.
+ */
+const SEEDS = seedData as Record<string, number[]>;
+
+/** The level options a Daily uses for a picture (bigger pictures get bigger pichkaris). */
+export function dailyOptions(pic: Picture, seed: number) {
+  const pixels = pic.rows.join('').replace(/[. ]/g, '').length;
+  const maxShots = Math.max(14, Math.ceil(pixels / 28));
+  return { lanes: 3, slots: 3, minShots: Math.max(6, Math.round(maxShots / 2)), maxShots, seed };
+}
 
 /** The same solvable picture for everyone on day n. */
 export function dailyLevel(n: number): LevelData {
   const hit = cache.get(n);
   if (hit) return hit;
   const h = hashString(`holi-flow-daily-${n}`);
-  const kind = KINDS[h % KINDS.length];
-  const size = 13 + (h >>> 3) % 4;
-  const accent = (h >>> 6) % 3 === 0 ? ['O', 'V', 'L'][(h >>> 8) % 3] : undefined;
-  const pic = makePattern(`daily-${n}`, { kind, size, colors: 4, seed: h, accent });
-  for (let seed = 1; seed < 200; seed++) {
-    const level = buildLevel({ ...pic, name: `Daily Rang #${n}` }, { lanes: 3, slots: 3, minShots: 6, maxShots: 14, seed: h + seed });
-    if (solve(level, 15_000).solved) {
-      cache.set(n, level);
-      return level;
-    }
-  }
-  throw new Error(`daily ${n}: no solvable queue`);
+  // Always a picture of a real thing, so the result people share shows something they know.
+  // A day never repeats the day before's picture.
+  const pool = DAILY_PICTURES;
+  let pick = h % pool.length;
+  if (n > 1 && pick === hashString(`holi-flow-daily-${n - 1}`) % pool.length) pick = (pick + 1) % pool.length;
+  const pic = pool[pick];
+  const seeds = SEEDS[pic.id];
+  if (!seeds?.length) throw new Error(`daily ${n}: no seeds for ${pic.id} (run npm run daily-seeds)`);
+  const seed = seeds[hashString(`holi-flow-daily-seed-${n}`) % seeds.length];
+  const level = buildLevel({ ...pic, id: `daily-${n}`, name: `Daily Rang #${n}` }, dailyOptions(pic, seed));
+  cache.set(n, level);
+  return level;
 }
 
 export interface StreakState {

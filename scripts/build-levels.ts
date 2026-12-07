@@ -28,9 +28,11 @@ for (const plan of levelPlan()) {
   if (!best) throw new Error(`level ${plan.n}: no solvable queue found`);
   // Guided level 1: three big pichkaris so each stays on the track while the coach talks (QA2-3).
   if (plan.n === 1) {
-    const total = best.level.pixels.filter((c) => c >= 0).length;
-    const a = Math.ceil(total / 3);
-    best.level.lanes = [[{ color: 0, shots: a }, { color: 0, shots: a }, { color: 0, shots: total - 2 * a }]];
+    // Petals in two halves, then the centre, then the stem: each colour is in view when its turn comes.
+    const count = (c: number) => best!.level.pixels.filter((p) => p === c).length;
+    const petals = count(0);
+    const half = Math.ceil(petals / 2);
+    best.level.lanes = [[{ color: 0, shots: half }, { color: 0, shots: petals - half }, ...[1, 2].map((c) => ({ color: c, shots: count(c) }))]];
     if (!solve(best.level).solved) throw new Error('level 1 override unsolvable');
   }
   out.push({ ...best.level, chapter: plan.chapter, failRate: best.fail });

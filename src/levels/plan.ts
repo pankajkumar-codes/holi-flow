@@ -2,6 +2,7 @@ import type { Picture } from '../core/levelgen';
 import { makePattern, type PatternKind } from '../core/patterns';
 import { CHAPTER_1 } from './pictures';
 import { MORE_PICTURES } from './pictures2';
+import { DRAWN } from './drawn';
 
 export const CHAPTERS = [
   { id: 'varanasi', en: 'Varanasi Ghats', hi: 'वाराणसी घाट' },
@@ -39,12 +40,20 @@ const HAND_SLOTS: Record<number, string> = {
 const KINDS: PatternKind[] = ['rangoli', 'mandala', 'pookalam', 'tile'];
 const ACCENTS = ['O', 'V', 'L'];
 
+/** Largest pichkari for a picture: about one per 28 pixels, never under 14. */
+function shotsFor(p: Picture): number {
+  const pixels = p.rows.join('').replace(/[. ]/g, '').length;
+  return Math.max(14, Math.ceil(pixels / 28));
+}
+
 export function levelPlan(): LevelPlan[] {
   const plans: LevelPlan[] = [];
   const kindCount: Record<string, number> = {};
+  const usedDrawn = new Set<string>();
   for (let n = 1; n <= CHAPTERS.length * LEVELS_PER_CHAPTER; n++) {
     const chapter = Math.floor((n - 1) / LEVELS_PER_CHAPTER);
-    const breather = n > 5 && n % 5 === 0;
+    const last = n === CHAPTERS.length * LEVELS_PER_CHAPTER;
+    const breather = n > 5 && n % 5 === 0 && !last;
     const ramp = Math.min(1, (n - 1) / 90);
     const target: [number, number] = breather ? [0, 0.12] : [0.05 + ramp * 0.45, 0.25 + ramp * 0.5];
 
@@ -55,8 +64,15 @@ export function levelPlan(): LevelPlan[] {
       continue;
     }
     const hand = HAND_SLOTS[n] && MORE_PICTURES.find((p) => p.id === HAND_SLOTS[n]);
+    // Every other slot that isn't a breather shows a drawn picture of a real thing from its
+    // chapter; generated patterns are kept for breathers (and any slot the drawings run out for).
+    // The finale ("Holi hai!") is kept for the last level.
+    const drawn = last ? DRAWN.find((p) => p.id === 'holihai') : !hand && !breather ? DRAWN.find((p) => p.chapter === chapter && !usedDrawn.has(p.id) && p.id !== 'holihai') : undefined;
     if (hand) picture = hand;
-    else {
+    else if (drawn) {
+      usedDrawn.add(drawn.id);
+      picture = drawn;
+    } else {
       const kind = KINDS[n % KINDS.length];
       const size = breather ? 11 + Math.floor(ramp * 4) : Math.min(20, 12 + Math.floor(ramp * 9));
       // Jodi (mixed) pichkaris from level 11, on about every third pattern.
@@ -70,10 +86,11 @@ export function levelPlan(): LevelPlan[] {
       picture: { ...picture, id: `l${String(n).padStart(3, '0')}` },
       chapter,
       target,
-      lanes: n <= 20 ? 3 : n <= 60 ? 3 : 4,
+      lanes: n <= 60 ? 3 : 4,
       slots: breather ? [4, 3] : n < 40 ? [3, 4, 2] : [3, 2, 4],
-      minShots: breather ? 8 : 6,
-      maxShots: breather ? 20 : n < 50 ? 16 : 14,
+      // Bigger pictures get bigger pichkaris, so a level stays around 20-45 of them.
+      minShots: breather ? 8 : Math.max(6, Math.round(shotsFor(picture) / 2)),
+      maxShots: breather ? 20 : Math.max(n < 50 ? 16 : 14, shotsFor(picture)),
       // Gulaal clouds from level 26, on every other non-breather level.
       clouds: n >= 26 && !breather && n % 2 === 0 ? 0.06 + ramp * 0.06 : 0,
       // Toli pichkaris from level 41 (the next idea after clouds), on about every third level.

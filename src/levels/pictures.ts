@@ -16,31 +16,37 @@ export interface PictureSpec extends Picture {
 
 export const CHAPTER_1: PictureSpec[] = [
   {
-    // Tutorial level: one colour, one lane, so nothing can block and the track never fills.
-    id: 'c1-00', name: 'Laddoo', lanes: 1, slots: 3, minShots: 14, maxShots: 18, target: [0, 0.05],
+    // Tutorial level: one lane, so the queue order (petals, petals, centre, stem) is fixed and
+    // nothing can jam the track. Ids stay c1-00/c1-01 so saved progress carries over.
+    id: 'c1-00', name: 'Phool', lanes: 1, slots: 3, minShots: 14, maxShots: 18, target: [0, 0.05],
     rows: [
-      '..YYYY..',
-      '.YYYYYY.',
-      'YYYYYYYY',
-      'YYYYYYYY',
-      'YYYYYYYY',
-      'YYYYYYYY',
-      '.YYYYYY.',
-      '..YYYY..',
+      '...MM.MM...',
+      '..MMMMMMM..',
+      '.MMMMMMMMM.',
+      '.MMMYYYMMM.',
+      'MMMYYYYYMMM',
+      '.MMMYYYMMM.',
+      '.MMMMMMMMM.',
+      '..MMMMMMM..',
+      '...MM.MM...',
+      '.....G.....',
+      '.GG..G..GG.',
+      '..GGGGGGG..',
+      '.....G.....',
     ],
   },
   {
-    // Teaches blocking: the saffron ring hides the yellow centre until it is painted.
-    id: 'c1-01', name: 'Besan laddoo', lanes: 2, slots: 3, minShots: 6, maxShots: 12, target: [0.05, 0.3],
+    // Teaches blocking: the seeds sit inside the red, so the charcoal pichkari waits for it.
+    id: 'c1-01', name: 'Tarbooz', lanes: 2, slots: 3, minShots: 6, maxShots: 12, target: [0.05, 0.3],
     rows: [
-      '..YYYY..',
-      '.YYSSYY.',
-      'YYSYYSYY',
-      'YSYYYYSY',
-      'YSYYYYSY',
-      'YYSYYSYY',
-      '.YYSSYY.',
-      '..YYYY..',
+      'RRRRRRRRRRRRRR',
+      'RRRDRRRRRRDRRR',
+      '.RRRRRRDRRRRR.',
+      '.RRDRRRRRRDRR.',
+      '..RRRRDRRRRR..',
+      '..GRRRRRRRRG..',
+      '...GGRRRRGG...',
+      '....GGGGGG....',
     ],
   },
   {
