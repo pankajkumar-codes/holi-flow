@@ -322,12 +322,12 @@ export class Coach {
       sc(0, r.bottom, W, H - r.bottom);
       sc(0, r.y, r.x, r.height);
       sc(r.right, r.y, W - r.right, r.height);
+      // Less motion: a still ring with a thicker stroke, so it is just as easy to spot.
+      const still = reducedMotion();
       const ring = scene.add.graphics();
-      ring.lineStyle(6, 0xffffff, 1).strokeRoundedRect(-r.width / 2, -r.height / 2, r.width, r.height, 24);
+      ring.lineStyle(still ? 10 : 6, 0xffffff, 1).strokeRoundedRect(-r.width / 2, -r.height / 2, r.width, r.height, 24);
       const rc = scene.add.container(r.centerX, r.centerY, [ring]);
-      // Less motion: a still ring, drawn a little thicker so it is just as easy to spot.
-      if (reducedMotion()) ring.lineStyle(4, 0xffffff, 1).strokeRoundedRect(-r.width / 2 - 6, -r.height / 2 - 6, r.width + 12, r.height + 12, 28);
-      else scene.tweens.add({ targets: rc, scale: 1.04, duration: 450, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+      if (!still) scene.tweens.add({ targets: rc, scale: 1.04, duration: 450, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
       items.push(rc);
     }
     if (step.until === 'tap') {
