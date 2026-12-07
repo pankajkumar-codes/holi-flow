@@ -96,6 +96,10 @@ export class Coach {
       this.push({ id: 'balloon', msg: this.t.cBalloon, target: () => br, spotlight: true, until: 'tap', pause: true });
     }
     this.toliTip();
+    if (h.level.drums?.length && !tipSeen('drum')) {
+      const d = h.level.drums[0].cell;
+      this.push({ id: 'drum', msg: this.t.cDrum, target: () => h.cellRect(d), spotlight: true, until: 'tap', pause: true });
+    }
     if (h.level.clouds?.length && !tipSeen('cloud')) {
       const c = h.level.clouds[0];
       this.push({ id: 'cloud', msg: this.t.cCloud, target: () => h.cellRect(c), spotlight: true, until: 'tap', pause: true });
@@ -392,11 +396,12 @@ export class Coach {
     for (const cell of line) {
       if (g.painted[cell]) continue;
       if (front < 0) {
-        if (this.host.level.pixels[cell] === color) return null;
+        // wantAt: a rain drum waiting for its base coat wants the base colour.
+        if (g.wantAt(cell) === color) return null;
         front = cell;
         continue;
       }
-      if (this.host.level.pixels[cell] === color && !g.clouded[cell]) return { front, hidden: cell };
+      if (g.wantAt(cell) === color && !g.clouded[cell]) return { front, hidden: cell };
     }
     return null;
   }
