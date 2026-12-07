@@ -5,7 +5,7 @@ import type { Move } from '../src/core/solver';
 export const TEST_TICK_MS = 4;
 
 /** Starts a level (or a Daily) and plays the given moves with the fast test clock. */
-export async function autoplay(page: Page, start: { index: number } | { daily: number } | { custom: unknown }, moves: Move[]): Promise<void> {
+export async function autoplay(page: Page, start: { index: number; festival?: string } | { daily: number } | { custom: unknown }, moves: Move[]): Promise<void> {
   await page.evaluate(({ start, moves, tickMs }) => {
     const g = (window as any).__holi;
     g.scene.getScenes(true).forEach((s: any) => g.scene.stop(s.scene.key));

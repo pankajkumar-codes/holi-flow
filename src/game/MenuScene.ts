@@ -8,6 +8,7 @@ import { CHAPTERS, LEVELS_PER_CHAPTER } from '../levels/plan';
 import { openSettings } from './settingsSheet';
 import { showSignedInToast } from './signupSheet';
 import type { LevelData } from '../core/types';
+import { currentFestival, festivalLevels } from './festivalLevels';
 import { dailyLevel, dailyNumber, liveStreak, msUntilNextDaily } from '../core/daily';
 import { online } from './api';
 import { joinFromLink } from './mohalla';
@@ -123,7 +124,29 @@ export class MenuScene extends Phaser.Scene {
     const blobs: [number, number, number, number][] = [[80, 70, 60, 0xff6bcc], [650, 60, 50, 0xffe111], [610, 190, 34, 0x5dc3ff], [60, 200, 28, 0x30ab5f], [380, 30, 22, 0xf1a305], [700, 250, 18, 0xe0218a]];
     for (const [x, y, r, c] of blobs) deco.fillStyle(c, 0.2).fillCircle(x, y, r);
     text(this, W / 2, 110, t.title, 84, THEME.accentHex, '800');
-    text(this, W / 2, 172, t.tagline, 26, THEME.softHex, '600');
+    const fest = currentFestival();
+    if (fest) {
+      // Festival season: the tagline becomes a pill that opens the pack.
+      const pics = festivalLevels(fest.id);
+      const left = pics.filter((l) => !s.completed[l.id]).length;
+      const label = (left ? t.festivalPill.replace('{n}', `${left}`) : t.festivalPillDone).replace('{f}', fest.name[s.settings.lang]);
+      const lt = text(this, W / 2 + 16, 172, label, 24, '#ffffff', '800');
+      const pw = lt.width + 76;
+      const pg = this.add.graphics();
+      pg.fillStyle(THEME.brandDark, 1).fillRoundedRect(W / 2 - pw / 2, 172 - 26 + 4, pw, 52, 26);
+      pg.fillStyle(left ? THEME.accent : THEME.soft, 1).fillRoundedRect(W / 2 - pw / 2, 172 - 26, pw, 52, 26);
+      // Small star-burst, a festive mark without emoji.
+      const cx = W / 2 - pw / 2 + 30;
+      pg.fillStyle(0xffe111, 1);
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4;
+        pg.fillTriangle(cx, 172, cx + Math.cos(a - 0.25) * 6, 172 + Math.sin(a - 0.25) * 6, cx + Math.cos(a) * 14, 172 + Math.sin(a) * 14);
+      }
+      lt.setDepth(1);
+      this.add.zone(W / 2, 172, pw, 88).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.scene.start('festival', { id: fest.id }));
+    } else {
+      text(this, W / 2, 172, t.tagline, 26, THEME.softHex, '600');
+    }
 
     // Daily Rang card
     const today = dailyNumber();
