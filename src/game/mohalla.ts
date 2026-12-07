@@ -93,10 +93,9 @@ export async function joinMohalla(code: string): Promise<boolean> {
 }
 
 export async function fetchBoard(day: number, group?: string): Promise<BoardRow[] | null> {
-  const p = new URLSearchParams({ me: deviceId() });
-  if (group) p.set('group', group);
-  const q = `?${p}`;
-  const r = await call<{ rows: BoardRow[] }>('GET', `/api/daily/${day}/board${q}`);
+  // The device id goes in a header, not the address, so it stays out of URL logs and caches.
+  const q = group ? `?${new URLSearchParams({ group })}` : '';
+  const r = await call<{ rows: BoardRow[] }>('GET', `/api/daily/${day}/board${q}`, undefined, undefined, { 'x-device-id': deviceId() });
   return r ? r.rows : null;
 }
 

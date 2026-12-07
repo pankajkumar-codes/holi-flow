@@ -8,6 +8,15 @@ Player-facing changes, newest first. One entry per pull request.
 - The developer level editor's "play-test" level is now checked before the game loads it. A broken or hand-edited level is ignored and the normal game opens, instead of crashing.
 - Play-tests of editor levels no longer send analytics events, so they can't mix with real players' numbers.
 
+### Device id kept out of board addresses
+- When the game loads a leaderboard, it now sends its anonymous device id in a request header instead of in the web address, so the id no longer shows up in server logs, browser history or caches. The board looks and works the same.
+- The server still accepts the old address form for a while, so copies of the game cached before this change keep marking "you" on the board.
+
+### Less motion for the coach and sheets
+- When the phone or computer is set to reduce motion, the level 1 coach no longer pulses its ring or bounces its finger. Both stay still, and the ring is drawn a little thicker so it is just as easy to spot.
+- The settings sheet and the win/lose sheet fade in and out in place instead of sliding.
+- The card no longer shakes when the track is full; the track still flashes, and the phone still buzzes.
+
 ### Safer leaderboard names
 - Nicknames with swear words (English, Hindi and Hinglish, including disguises like `f.u.c.k` or `chut1ya`) are refused, both in the game and on the server. Words are matched one at a time, so real names that contain a bad word inside (Ishita, Harshit, Wankhede, Pornima, Gandhi, Peacock) are fine.
 - A small flag next to other players' names on the board lets you report a name. After 3 players who finished that day's picture report it, the name is hidden (shown as "Player") and can't be used again by that player. The owner can review hidden names (see DEPLOY.md).

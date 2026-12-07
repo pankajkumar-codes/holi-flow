@@ -31,10 +31,10 @@ export function setDeviceId(id: string): void {
   }
 }
 
-export async function call<T>(method: string, path: string, body?: unknown, token?: string): Promise<T | null> {
+export async function call<T>(method: string, path: string, body?: unknown, token?: string, extra: Record<string, string> = {}): Promise<T | null> {
   if (!BASE) return null;
   try {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...extra };
     if (body) headers['content-type'] = 'application/json';
     if (token) headers.authorization = `Bearer ${token}`;
     const r = await fetch(BASE + path, {
