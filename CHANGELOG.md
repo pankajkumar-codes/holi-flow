@@ -4,6 +4,11 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Game waits while the phone is sideways
+- Holding a phone sideways already showed "Turn your phone upright to play". The game now also pauses under that message, so pichkaris don't keep running where you can't see them, and it carries on when you turn the phone back.
+- The message now covers the board's nickname field too.
+- The dhol music and sound effects go quiet while the phone is sideways, and come back when you turn it upright.
+
 ### Told when reports hide your board name
 - If other players report your nickname and it gets hidden, the board now says "Your name was hidden after reports. Choose another." and empties the nickname field, instead of quietly showing you as "Player" while the field still had the old name.
 

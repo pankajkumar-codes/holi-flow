@@ -18,7 +18,8 @@
     <style>
       html, body { margin: 0; height: 100%; background: #fdf6ec; overflow: hidden; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
       #app { width: 100vw; height: 100dvh; }
-      #rotate { display: none; position: fixed; inset: 0; background: #fdf6ec; color: #33313b; font: 700 22px "Baloo 2", system-ui, sans-serif; align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 10; }
+      #rotate { display: none; position: fixed; inset: 0; background: #fdf6ec; color: #33313b; font: 700 22px "Baloo 2", system-ui, sans-serif; align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 30; }
+      /* Same query as ROTATE_QUERY in src/game/rotate.ts, which also pauses the game. Above the page fields (z-index 20). */
       @media (orientation: landscape) and (max-height: 500px) { #rotate { display: flex; } }
     </style>
   </head>
