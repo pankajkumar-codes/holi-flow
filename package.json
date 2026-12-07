@@ -12,6 +12,7 @@
     "levels": "vite-node scripts/build-levels.ts",
     "e2e": "playwright test",
     "festivals": "vite-node scripts/build-festivals.ts",
+    "daily-seeds": "vite-node scripts/build-daily-seeds.ts",
     "smoke:worker": "node scripts/worker-smoke.mjs"
   },
   "dependencies": {
