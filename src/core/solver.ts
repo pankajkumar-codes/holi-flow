@@ -2,10 +2,14 @@ import { Game } from './engine';
 import type { LevelData } from './types';
 import { mulberry32 } from './rng';
 
-/** A recorded move: deploy from `lane` when the game reaches `tick`. */
+/**
+ * A recorded move: deploy from `lane` when the game reaches `tick`. A water balloon is
+ * logged as lane -1 with the `cell` it landed on (normal levels only, never the Daily).
+ */
 export interface Move {
   tick: number;
   lane: number;
+  cell?: number;
 }
 
 export interface SolveResult {
