@@ -12,7 +12,7 @@ describe('nickname blocklist', () => {
     const names = [
       'Pinky', 'Gandhi', 'Peacock', 'Grape', 'Essex', 'Classic', 'Dickens', 'Brandi', 'Mcqueen', 'Abc', 'Assam', 'Lunden', 'Chotu 3',
       'Kshitij', 'Ishita', 'Nishita', 'Akshita', 'Harshit', 'Harshita', 'Rakshit', 'Darshit', 'Shital', 'Wankhede', 'Pornima', 'Chinalakshmi',
-      'Prakash Ole', 'Ashok', 'Shashank', 'Sukhjit', 'Anand', 'Mukund', 'Penistone', 'Scunthorpe', 'Cocktail', 'Hancock', 'Dhanush',
+      'Prakash Ole', 'Akash Olekar', 'Ashita', 'Lakshita', 'Mishita', 'Sushita', 'Melodu', 'Ashok', 'Shashank', 'Sukhjit', 'Anand', 'Mukund', 'Penistone', 'Scunthorpe', 'Cocktail', 'Hancock', 'Dhanush',
       'राधा', 'गांधी', 'गांडीव',
     ];
     for (const n of names) expect(nicknameBlocked(n), n).toBe(false);

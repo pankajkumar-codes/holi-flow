@@ -16,7 +16,7 @@ const ROOTS = [
   'fuck', 'pussy', 'bitch', 'asshole', 'bastard', 'whore', 'nigger', 'nigga', 'faggot', 'retard', 'dildo',
   'chutiya', 'chutiye', 'chootiya', 'chutia', 'chutya', 'bhenchod', 'behenchod', 'benchod', 'bhanchod',
   'madarchod', 'maderchod', 'madarchood', 'bhosdi', 'bhosda', 'bhosad', 'gandu', 'gaandu', 'lauda', 'lavda',
-  'lawda', 'lodu', 'harami', 'haraami', 'jhaant',
+  'lawda', 'harami', 'haraami', 'jhaant',
 ];
 
 /**
@@ -26,7 +26,7 @@ const ROOTS = [
 const WORDS = [
   'shit', 'shitty', 'bullshit', 'cunt', 'cunts', 'porn', 'porno', 'wank', 'wanker', 'twat', 'penis', 'vagina', 'boobs', 'slut',
   'chinal', 'tatte', 'jhant', 'ass', 'sex', 'bc', 'mc', 'bsdk', 'mf', 'gand', 'gaand', 'lund', 'cock', 'dick',
-  'chod', 'rape', 'tits', 'chut', 'kutiya', 'randi', 'loda',
+  'chod', 'rape', 'tits', 'chut', 'kutiya', 'randi', 'loda', 'lodu',
 ];
 
 /** Devanagari, compared with the nukta removed (ड़ and ड match): long ones inside a word... */
