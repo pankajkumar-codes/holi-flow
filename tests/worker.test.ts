@@ -89,10 +89,16 @@ describe('worker API', () => {
     expect(b3.rows.length).toBe(1);
   });
 
+  it('lets the game send its device id in the x-device-id header (CORS preflight)', async () => {
+    const r = await handle(new Request('https://api.test/api/daily/1/board', { method: 'OPTIONS', headers: { origin: 'https://holiflow.pages.dev' } }), env(), NOW);
+    expect(r.status).toBe(204);
+    expect(r.headers.get('access-control-allow-headers')).toContain('x-device-id');
+  });
+
   it('a nickname set after winning shows on the board straight away, and can be cleared', async () => {
     const e = env();
     await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(20), moves });
-    const board = async () => ((await (await get(e, `/api/daily/${DAY}/board?me=${dev(20)}`)).json()) as { rows: { nickname: string; me?: boolean }[] }).rows;
+    const board = async () => ((await (await handle(new Request(`https://api.test/api/daily/${DAY}/board`, { headers: { 'x-device-id': dev(20) } }), e, NOW)).json()) as { rows: { nickname: string; me?: boolean }[] }).rows;
     expect((await board())[0]).toEqual(expect.objectContaining({ nickname: 'Player', me: true }));
     expect((await put(e, '/api/players/me', { deviceId: dev(20), nickname: 'Chotu <3' })).status).toBe(200);
     expect((await board())[0].nickname).toBe('Chotu 3');
@@ -142,6 +148,7 @@ describe('worker API', () => {
     await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(40), nickname: 'Rude Name', moves });
     for (const n of [41, 42, 43, 44]) await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(n), moves });
     const board = async (me: number) =>
+      // Old cached builds still send ?me=; the worker keeps reading it.
       ((await (await get(e, `/api/daily/${DAY}/board?me=${dev(me)}`)).json()) as { rows: { nickname: string; rid?: string; me?: boolean }[] }).rows;
     const rows = await board(41);
     const target = rows.find((r) => r.nickname === 'Rude Name')!;

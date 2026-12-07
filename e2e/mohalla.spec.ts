@@ -1,11 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 
+/** x-device-id header of every board request the fake backend saw. */
+const boardIds: string[] = [];
+
 /** Fake backend: a world board, mohalla create/join, and the mohalla's own board. */
 async function mockBoards(page: Page, calls: string[]) {
   await page.route('https://api.holi.test/**', async (r) => {
     const req = r.request();
     const u = new URL(req.url());
     calls.push(`${req.method()} ${u.pathname}${u.search}`);
+    if (u.pathname.endsWith('/board')) boardIds.push(req.headers()['x-device-id'] ?? '');
     let body: unknown = { ok: true };
     if (u.pathname === '/api/players/me') body = { nickname: JSON.parse(req.postData() ?? '{}').nickname };
     else if (u.pathname.endsWith('/board')) {
@@ -62,7 +66,11 @@ test('an invite link joins a mohalla; the world board starts a new one', async (
   // Then start a new mohalla from the world board.
   await page.evaluate(() => (window as any).__holi.scene.getScene('board').scene.restart({ day: 5, tab: 'world' }));
   await page.waitForFunction(() => (window as any).__holi.scene.isActive('board'));
-  await expect.poll(() => calls.some((c) => c.startsWith('GET /api/daily/5/board?me=') && !c.includes('group='))).toBe(true);
+  await expect.poll(() => calls.includes('GET /api/daily/5/board')).toBe(true);
+  // The device id travels in a header, never in the address.
+  expect(calls.some((c) => c.includes('me='))).toBe(false);
+  expect(boardIds.length).toBeGreaterThan(0);
+  expect(boardIds.every((id) => id.length >= 8)).toBe(true);
   const box = (await page.locator('canvas').boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + (1050 / 1280) * box.height);
   await expect.poll(() => calls.includes('POST /api/groups')).toBe(true);

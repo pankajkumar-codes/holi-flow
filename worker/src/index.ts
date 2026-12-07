@@ -2,7 +2,7 @@
  * Holi Flow API (Cloudflare Worker + D1).
  *
  *  POST   /api/daily/:day/result   { deviceId, nickname?, moves }  -> verified result
- *  GET    /api/daily/:day/board?group=CODE&me=DEVICE               -> top 50 (or a mohalla); `me` marks your row
+ *  GET    /api/daily/:day/board?group=CODE  (x-device-id: DEVICE)  -> top 50 (or a mohalla); `me` marks your row
  *  POST   /api/groups              { deviceId }                    -> { code }
  *  POST   /api/groups/:code/join   { deviceId }
  *  POST   /api/groups/:code/leave  { deviceId }                    -> removes this device from the mohalla
@@ -129,7 +129,7 @@ export async function handle(req: Request, env: Env, now = Date.now(), deps: Dep
   const origin = req.headers.get('origin') ?? '';
   const allowed = (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   const cors: Record<string, string> = allowed.includes(origin)
-    ? { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'GET,POST,PUT,DELETE', 'access-control-allow-headers': 'content-type,authorization', vary: 'origin' }
+    ? { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'GET,POST,PUT,DELETE', 'access-control-allow-headers': 'content-type,authorization,x-device-id', vary: 'origin' }
     : {};
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const out = (b: unknown, s = 200) => json(b, s, cors);
@@ -231,7 +231,8 @@ export async function handle(req: Request, env: Env, now = Date.now(), deps: Dep
     const group = url.searchParams.get('group');
     if (group && !CODE.test(group)) return out({ error: 'bad group' }, 400);
     // Only a yes/no "this is you" comes back; device ids never leave the server.
-    const me = url.searchParams.get('me') ?? '';
+    // The id comes in the x-device-id header; ?me= is still read for builds cached before the change.
+    const me = req.headers.get('x-device-id') ?? url.searchParams.get('me') ?? '';
     const sql = group
       ? `SELECT p.nickname, r.ticks, r.device_id FROM daily_results r JOIN group_members gm ON gm.device_id = r.device_id AND gm.code = ?
          LEFT JOIN players p ON p.device_id = r.device_id WHERE r.day = ? ORDER BY r.ticks ASC LIMIT 50`
