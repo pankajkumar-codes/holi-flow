@@ -82,6 +82,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   private laneCards: (Phaser.GameObjects.Container | null)[] = [];
   /** Main button on the end sheet (Enter / Space presses it). */
   private endPrimary: (() => void) | null = null;
+  private adBusy = false;
   private endSecondary: (() => void) | null = null;
   /** Daily Rang number when playing the daily, else 0. */
   private daily = 0;
@@ -155,6 +156,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.sheetOpen = false;
     this.laneCards = [];
     this.endPrimary = null;
+    this.adBusy = false;
     this.endSecondary = null;
     this.balloonArmed = false;
     this.balloonBtn = null;
@@ -1072,6 +1074,25 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.scene.restart({ ...(this.custom ? { custom: this.custom } : this.festival ? { festival: this.festival, index: this.festivalIndex } : { index: this.levelIndex }), undo: [...this.moveLog], relax: this.game2.relax });
   }
 
+  /**
+   * The only ad in the game, and only if the player asks for it: on a portal's Stuck sheet,
+   * watching one gives a water balloon and takes the last pichkari back. No reward, no change.
+   */
+  private async watchAdForBalloon(): Promise<void> {
+    if (this.adBusy) return;
+    this.adBusy = true;
+    const ok = await platform().rewardedAd();
+    if (!this.sys.isActive() || !this.endShown) return; // the player left while the ad was up
+    this.adBusy = false;
+    this.log('reward_ad', { level: this.level.id, earned: ok });
+    if (!ok) {
+      this.toast(this.t.adNone);
+      return;
+    }
+    refundBalloon();
+    this.undoLast();
+  }
+
   private restartSame(): void {
     this.scene.restart(this.custom ? { custom: this.custom } : this.festival ? { festival: this.festival, index: this.festivalIndex } : this.daily ? { daily: this.daily } : { index: this.levelIndex });
   }
@@ -1142,7 +1163,9 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.endShown = true;
     const t = this.t;
     // Win: a short sheet below the board so the finished picture stays in view (QA-7).
-    const top = won ? 850 : 760;
+    // On a portal with rewarded ads, the Stuck sheet is taller to fit one optional offer.
+    const adOffer = !won && this.balloonsAllowed && this.moveLog.length > 0 && platform().hasRewardedAds();
+    const top = won ? 850 : adOffer ? 650 : 760;
     const block = this.add.rectangle(W / 2, 640, W, 1280, 0x000000, 0.001).setInteractive().setDepth(29);
     const g = this.add.graphics().setDepth(30);
     g.fillStyle(0x000000, 0.08).fillRoundedRect(0, top - 6, W, 1280 - top + 60, 48);
@@ -1225,7 +1248,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
         this.endPrimary = () => this.restartSame();
       }
       this.endSecondary = () => this.restartSame();
-      add(button(this, W / 2, top + 440, 520, 88, t.menu, toMenu, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
+      if (adOffer) add(button(this, W / 2, top + 440, 520, 88, t.adBalloon, () => void this.watchAdForBalloon(), { fill: THEME.cardSunk, color: THEME.brandDarkHex, size: 26 }));
+      add(button(this, W / 2, top + (adOffer ? 550 : 440), 520, 88, t.menu, toMenu, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
     }
     const c = this.add.container(0, 0, items).setDepth(30);
     const enter = sheetIn(600);

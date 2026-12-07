@@ -4,6 +4,11 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### An optional ad when stuck, on game portals only
+- On Poki and CrazyGames builds, the Stuck sheet has one extra button: watch an ad to get a water balloon and step back one pichkari. It shows from level 6, where balloons start, and never on the Daily Rang.
+- It is the only ad in the game and it only plays if you tap it. If no ad is available, nothing changes and a short message says so.
+- The game on its own website shows no ad and no offer. The privacy page says how the portal ad works.
+
 ### Game waits while the phone is sideways
 - Holding a phone sideways already showed "Turn your phone upright to play". The game now also pauses under that message, so pichkaris don't keep running where you can't see them, and it carries on when you turn the phone back.
 - The message now covers the board's nickname field too.
