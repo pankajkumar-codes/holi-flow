@@ -247,6 +247,13 @@ export class Coach {
     if (typeof step.until === 'object') this.host.sceneRef.time.delayedCall(step.until.auto, () => this.current === step && this.advance());
   }
 
+  /** Keyboard: Space/Enter does what a tap on a "Tap to continue" bubble does. Returns true if it did. */
+  keyContinue(): boolean {
+    if (this.current?.until !== 'tap') return false;
+    this.advance();
+    return true;
+  }
+
   private advance(): void {
     const step = this.current;
     this.dismiss();
