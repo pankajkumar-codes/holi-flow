@@ -6,6 +6,10 @@ import { BoardScene } from './game/BoardScene';
 import { FestivalScene } from './game/FestivalScene';
 import { H, THEME, W } from './game/theme';
 import { startSync } from './game/account';
+import { initInstall, registerOffline } from './game/install';
+
+initInstall();
+registerOffline();
 
 const start = () => {
   startSync();
