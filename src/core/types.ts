@@ -57,6 +57,7 @@ export type GameEvent =
   | { type: 'deploy'; uid: number; lane: number; color: ColorId; shots: number }
   | { type: 'hit'; uid: number; x: number; y: number; color: ColorId; fromPos: number; partner?: number }
   | { type: 'cloud'; cell: number }
+  | { type: 'balloon'; cell: number; cells: number[]; color: ColorId }
   | { type: 'empty'; uid: number }
   | { type: 'won' }
   | { type: 'lost' };

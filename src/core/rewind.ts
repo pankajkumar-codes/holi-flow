@@ -9,8 +9,8 @@ export interface Rewound {
 }
 
 /**
- * Undo the last pichkari: rebuild the game exactly as it was the moment before the last
- * deploy. The engine is deterministic, so replaying every earlier move up to that tick
+ * Undo the last move (a pichkari, or a water balloon): rebuild the game exactly as it was
+ * the moment before it. The engine is deterministic, so replaying every earlier move up to that tick
  * gives the same state, and the shortened move log still replays on the server.
  * Returns null when there is nothing to undo.
  */
@@ -22,8 +22,14 @@ export function rewindLast(level: LevelData, moves: Move[], opts: { relax?: bool
   let i = 0;
   const deployDue = () => {
     while (i < keep.length && keep[i].tick === g.tick) {
-      if (!g.canDeploy(keep[i].lane)) throw new Error(`rewind: move ${i} cannot be replayed`);
-      g.deploy(keep[i].lane);
+      const m = keep[i];
+      if (m.lane < 0) {
+        // Water balloon.
+        if (m.cell === undefined || !g.balloon(m.cell).length) throw new Error(`rewind: balloon ${i} cannot be replayed`);
+      } else {
+        if (!g.canDeploy(m.lane)) throw new Error(`rewind: move ${i} cannot be replayed`);
+        g.deploy(m.lane);
+      }
       i++;
     }
   };

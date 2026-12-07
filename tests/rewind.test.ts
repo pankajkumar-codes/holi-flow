@@ -61,3 +61,45 @@ describe('undo last pichkari', () => {
     expect(() => rewindLast(L[0], [{ tick: 0, lane: 9 }, { tick: 1, lane: 0 }])).toThrow();
   });
 });
+
+describe('undo with water balloons in the log', () => {
+  it('replays an earlier balloon and can take back the balloon itself', () => {
+    const level = L[7];
+    const { moves } = solve(level);
+    // Play two deploys, then throw a balloon at the first unpainted pixel, then one more deploy.
+    const g = new Game(level);
+    const log: Move[] = [];
+    let i = 0;
+    while (i < 2) {
+      while (i < 2 && moves[i].tick === g.tick) {
+        g.deploy(moves[i].lane);
+        log.push(moves[i++]);
+      }
+      if (i < 2) g.step();
+    }
+    const cell = level.pixels.findIndex((c, k) => c >= 0 && !g.painted[k] && g.balloonCells(k).length > 0);
+    const painted = g.balloonCells(cell).length;
+    const beforeBalloon = g.stateKey();
+    g.balloon(cell);
+    log.push({ tick: g.tick, lane: -1, cell });
+
+    // Undo the balloon: back to the state just before it.
+    const r1 = rewindLast(level, log)!;
+    expect(r1.game.stateKey()).toBe(beforeBalloon);
+    expect(r1.moves).toEqual(log.slice(0, -1));
+
+    // A later deploy, undone: the balloon's paint stays.
+    g.step();
+    const lane = [...g.lanes.keys()].find((k) => g.canDeploy(k))!;
+    const beforeDeploy = g.stateKey();
+    g.deploy(lane);
+    log.push({ tick: g.tick, lane });
+    const r2 = rewindLast(level, log)!;
+    expect(r2.game.stateKey()).toBe(beforeDeploy);
+    expect(painted).toBeGreaterThan(0);
+  });
+
+  it('rejects a balloon that cannot land', () => {
+    expect(() => rewindLast(L[7], [{ tick: 0, lane: -1, cell: -5 }, { tick: 0, lane: 0 }])).toThrow();
+  });
+});
