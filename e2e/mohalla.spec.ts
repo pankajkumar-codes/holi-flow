@@ -1,10 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-/** x-device-id header of every board request the fake backend saw. */
-const boardIds: string[] = [];
-
 /** Fake backend: a world board, mohalla create/join, and the mohalla's own board. */
-async function mockBoards(page: Page, calls: string[]) {
+async function mockBoards(page: Page, calls: string[], boardIds: string[]) {
   await page.route('https://api.holi.test/**', async (r) => {
     const req = r.request();
     const u = new URL(req.url());
@@ -28,7 +25,8 @@ test('an invite link joins a mohalla; the world board starts a new one', async (
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   const calls: string[] = [];
-  await mockBoards(page, calls);
+  const boardIds: string[] = []; // x-device-id header of every board request
+  await mockBoards(page, calls, boardIds);
   await page.addInitScript((save) => localStorage.setItem('holiflow.save.v1', JSON.stringify(save)), seen);
   await page.goto('/?mohalla=ABC234');
   await page.waitForFunction(() => (window as any).__holi?.scene?.isActive('board'));

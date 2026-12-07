@@ -93,6 +93,7 @@ describe('worker API', () => {
     const r = await handle(new Request('https://api.test/api/daily/1/board', { method: 'OPTIONS', headers: { origin: 'https://holiflow.pages.dev' } }), env(), NOW);
     expect(r.status).toBe(204);
     expect(r.headers.get('access-control-allow-headers')).toContain('x-device-id');
+    expect(r.headers.get('access-control-max-age')).toBe('86400');
   });
 
   it('a nickname set after winning shows on the board straight away, and can be cleared', async () => {
@@ -100,6 +101,8 @@ describe('worker API', () => {
     await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(20), moves });
     const board = async () => ((await (await handle(new Request(`https://api.test/api/daily/${DAY}/board`, { headers: { 'x-device-id': dev(20) } }), e, NOW)).json()) as { rows: { nickname: string; me?: boolean }[] }).rows;
     expect((await board())[0]).toEqual(expect.objectContaining({ nickname: 'Player', me: true }));
+    // Personal answer: never cached.
+    expect((await get(e, `/api/daily/${DAY}/board`)).headers.get('cache-control')).toBe('private, no-store');
     expect((await put(e, '/api/players/me', { deviceId: dev(20), nickname: 'Chotu <3' })).status).toBe(200);
     expect((await board())[0].nickname).toBe('Chotu 3');
     await put(e, '/api/players/me', { deviceId: dev(20), nickname: '' });
