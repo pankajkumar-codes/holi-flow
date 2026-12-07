@@ -15,6 +15,8 @@ export interface Platform {
   rewardedAd(): Promise<boolean>;
   /** Whether rewarded ads are available here at all. */
   hasRewardedAds(): boolean;
+  /** The game has loaded and the first screen is up. */
+  loadingFinished(): void;
 }
 
 const web: Platform = {
@@ -24,6 +26,7 @@ const web: Platform = {
   happyTime() {},
   rewardedAd: async () => false,
   hasRewardedAds: () => false,
+  loadingFinished() {},
 };
 
 let current: Platform = web;
