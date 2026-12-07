@@ -4,6 +4,10 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Device id kept out of board addresses
+- When the game loads a leaderboard, it now sends its anonymous device id in a request header instead of in the web address, so the id no longer shows up in server logs, browser history or caches. The board looks and works the same.
+- The server still accepts the old address form for a while, so copies of the game cached before this change keep marking "you" on the board.
+
 ### Less motion for the coach and sheets
 - When the phone or computer is set to reduce motion, the level 1 coach no longer pulses its ring or bounces its finger. Both stay still, and the ring is drawn a little thicker so it is just as easy to spot.
 - The settings sheet and the win/lose sheet fade in and out in place instead of sliding.
