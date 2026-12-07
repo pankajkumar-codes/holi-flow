@@ -1,5 +1,6 @@
 /**
- * Holi Flow API (Cloudflare Worker + D1).
+ * Holi Flow API (Cloudflare Worker + D1). The worker's entry point is ./entry.ts; this module
+ * holds the API so tests can import it (the runtime only allows a default export in the entry).
  *
  *  POST   /api/daily/:day/result   { deviceId, nickname?, moves }  -> verified result
  *  GET    /api/daily/:day/board?group=CODE  (x-device-id: DEVICE)  -> top 50 (or a mohalla); `me` marks your row
@@ -350,4 +351,3 @@ export async function handle(req: Request, env: Env, now = Date.now(), deps: Dep
   return out({ error: 'not found' }, 404);
 }
 
-export default { fetch: (req: Request, env: Env) => handle(req, env) };
