@@ -4,6 +4,10 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Game waits while the phone is sideways
+- Holding a phone sideways already showed "Turn your phone upright to play". The game now also pauses under that message, so pichkaris don't keep running where you can't see them, and it carries on when you turn the phone back.
+- The message now covers the board's nickname field too.
+
 ### Less motion: hint pulse and locked chapters
 - With reduce motion on, the "these squares are still left" hint in the level 1 coach now dims the squares once instead of sending a growing wave across the picture.
 - Tapping a locked chapter dims it briefly instead of shaking it.

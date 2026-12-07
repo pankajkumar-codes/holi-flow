@@ -13,25 +13,30 @@ import { applyCvdPreview } from './game/cvdPreview';
 import { initPortal } from './platform/portals';
 import { platform } from './platform';
 import * as sfx from './game/audio';
+import { pauseReasons, watchRotate } from './game/rotate';
 
 initInstall();
 registerOffline();
 applyCvdPreview();
 
 let game: Phaser.Game | null = null;
+const pauses = pauseReasons(
+  () => game?.pause(),
+  () => game?.resume(),
+);
 
 // On a game portal, ads pause the game and mute it (effects and music), then put both back.
 const portal = initPortal({
   pause() {
     sfx.setSoundEnabled(false);
     setMusic(false);
-    game?.pause();
+    pauses.hold('ad');
   },
   resume() {
     const st = load().settings;
     sfx.setSoundEnabled(st.sound);
     setMusic(st.sound && st.music);
-    game?.resume();
+    pauses.release('ad');
   },
 });
 
@@ -53,6 +58,8 @@ const start = () => {
   (window as unknown as { __holi: Phaser.Game }).__holi = game;
   (window as unknown as { __holiMusic: () => boolean }).__holiMusic = musicPlaying;
   game.events.once('ready', () => platform().loadingFinished());
+  // Sideways phone: the page shows "Turn your phone upright"; the game waits under it.
+  game.events.once('ready', () => watchRotate((sideways) => (sideways ? pauses.hold('rotate') : pauses.release('rotate'))));
 };
 
 // Wait for the web font so canvas text does not render in a fallback first.
