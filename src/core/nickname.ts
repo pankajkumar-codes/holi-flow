@@ -16,7 +16,7 @@ const ROOTS = [
   'fuck', 'pussy', 'bitch', 'asshole', 'bastard', 'whore', 'nigger', 'nigga', 'faggot', 'retard', 'dildo',
   'chutiya', 'chutiye', 'chootiya', 'chutia', 'chutya', 'bhenchod', 'behenchod', 'benchod', 'bhanchod',
   'madarchod', 'maderchod', 'madarchood', 'bhosdi', 'bhosda', 'bhosad', 'gandu', 'gaandu', 'lauda', 'lavda',
-  'lawda', 'harami', 'haraami', 'jhaant',
+  'lawda', 'lawde', 'harami', 'haraami', 'jhaant',
 ];
 
 /**
@@ -26,7 +26,7 @@ const ROOTS = [
 const WORDS = [
   'shit', 'shitty', 'bullshit', 'cunt', 'cunts', 'porn', 'porno', 'wank', 'wanker', 'twat', 'penis', 'vagina', 'boobs', 'slut',
   'chinal', 'tatte', 'jhant', 'ass', 'sex', 'bc', 'mc', 'bsdk', 'mf', 'gand', 'gaand', 'lund', 'cock', 'dick',
-  'chod', 'rape', 'tits', 'chut', 'kutiya', 'randi', 'loda', 'lodu',
+  'chod', 'rape', 'tits', 'chut', 'kutiya', 'randi', 'loda', 'lodu', 'fuk', 'fck',
 ];
 
 /** Devanagari, compared with the nukta removed (ड़ and ड match): long ones inside a word... */
@@ -38,7 +38,8 @@ const LEET: Record<string, string> = { '0': 'o', '1': 'i', '!': 'i', '|': 'i', '
 
 /** Lower case, look-alike digits and symbols turned into letters, accents dropped (Latin only). */
 function latin(s: string): string {
-  return [...s.toLowerCase()].map((c) => LEET[c] ?? c).join('').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  // A star stands in for a hidden letter (f*ck): drop it so the word stays whole.
+  return [...s.toLowerCase().replace(/\*/g, '')].map((c) => LEET[c] ?? c).join('').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 }
 
 const squeeze = (s: string) => s.replace(/(.)\1+/g, '$1');

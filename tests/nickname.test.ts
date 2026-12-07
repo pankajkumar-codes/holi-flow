@@ -3,7 +3,7 @@ import { nicknameBlocked } from '../src/core/nickname';
 
 describe('nickname blocklist', () => {
   it('blocks common English, Hinglish and Hindi swear words, and their disguises', () => {
-    for (const n of ['fuck', 'FuCk you', 'cunt', 'f.u.c.k', 'f u c k', 'fuuuuck', 'motherfucker', 'sh1t', 'shitty', 'bullshit', 'wanker', 'b!tch', 'chutiya', 'chut1ya', 'Bhenchod', 'madarchod', 'madar chod', 'gandu123', 'BC', 'b c', 'm.c', 'bsdk', 'lund', 'randi', 'चूतिया', 'भोसड़ी', 'मादरचोद', 'गांड']) {
+    for (const n of ['fuck', 'FuCk you', 'cunt', 'fuk', 'f*ck', 'lawde', 'f.u.c.k', 'f u c k', 'fuuuuck', 'motherfucker', 'sh1t', 'shitty', 'bullshit', 'wanker', 'b!tch', 'chutiya', 'chut1ya', 'Bhenchod', 'madarchod', 'madar chod', 'gandu123', 'BC', 'b c', 'm.c', 'bsdk', 'lund', 'randi', 'चूतिया', 'भोसड़ी', 'मादरचोद', 'गांड']) {
       expect(nicknameBlocked(n), n).toBe(true);
     }
   });
