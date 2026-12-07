@@ -4,7 +4,7 @@ import type { Picture } from './levelgen';
 import { DRAWN } from '../levels/drawn';
 import { MORE_PICTURES } from '../levels/pictures2';
 import { hashString } from './rng';
-import { solve } from './solver';
+import seedData from '../levels/dailySeeds.json';
 
 /** Day 1 of the Daily Rang, in India Standard Time. */
 const EPOCH_IST = Date.UTC(2026, 11, 1) - 5.5 * 3600_000;
@@ -21,8 +21,21 @@ export function msUntilNextDaily(now: number = Date.now()): number {
 }
 
 /** Daily pictures: the drawn pictures of real things, up to 26 cells so a Daily stays a few minutes. */
-const DAILY_PICTURES: Picture[] = [...MORE_PICTURES, ...DRAWN].filter((p) => p.rows.length <= 26 && Math.max(...p.rows.map((r) => r.length)) <= 26);
+export const DAILY_PICTURES: Picture[] = [...MORE_PICTURES, ...DRAWN].filter((p) => p.rows.length <= 26 && Math.max(...p.rows.map((r) => r.length)) <= 26);
 const cache = new Map<number, LevelData>();
+/**
+ * Queue seeds known to solve, per Daily picture, found ahead of time by
+ * scripts/build-daily-seeds.ts (npm run daily-seeds). Building a Daily is then one quick
+ * buildLevel and no search, so phones don't stall and the worker stays inside its CPU limit.
+ */
+const SEEDS = seedData as Record<string, number[]>;
+
+/** The level options a Daily uses for a picture (bigger pictures get bigger pichkaris). */
+export function dailyOptions(pic: Picture, seed: number) {
+  const pixels = pic.rows.join('').replace(/[. ]/g, '').length;
+  const maxShots = Math.max(14, Math.ceil(pixels / 28));
+  return { lanes: 3, slots: 3, minShots: Math.max(6, Math.round(maxShots / 2)), maxShots, seed };
+}
 
 /** The same solvable picture for everyone on day n. */
 export function dailyLevel(n: number): LevelData {
@@ -35,16 +48,12 @@ export function dailyLevel(n: number): LevelData {
   let pick = h % pool.length;
   if (n > 1 && pick === hashString(`holi-flow-daily-${n - 1}`) % pool.length) pick = (pick + 1) % pool.length;
   const pic = pool[pick];
-  const pixels = pic.rows.join('').replace(/[. ]/g, '').length;
-  const maxShots = Math.max(14, Math.ceil(pixels / 28));
-  for (let seed = 1; seed < 200; seed++) {
-    const level = buildLevel({ ...pic, id: `daily-${n}`, name: `Daily Rang #${n}` }, { lanes: 3, slots: 3, minShots: Math.max(6, Math.round(maxShots / 2)), maxShots, seed: h + seed });
-    if (solve(level, 15_000).solved) {
-      cache.set(n, level);
-      return level;
-    }
-  }
-  throw new Error(`daily ${n}: no solvable queue`);
+  const seeds = SEEDS[pic.id];
+  if (!seeds?.length) throw new Error(`daily ${n}: no seeds for ${pic.id} (run npm run daily-seeds)`);
+  const seed = seeds[hashString(`holi-flow-daily-seed-${n}`) % seeds.length];
+  const level = buildLevel({ ...pic, id: `daily-${n}`, name: `Daily Rang #${n}` }, dailyOptions(pic, seed));
+  cache.set(n, level);
+  return level;
 }
 
 export interface StreakState {

@@ -19,7 +19,7 @@ Player-facing changes, newest first. One entry per pull request.
 - Generated patterns now appear only on the easy breather levels (every fifth level), 18 in all instead of 80.
 - Pictures grow through the game: about 20x20 in the first chapter up to 32x32 in the last, with bigger pichkaris on bigger boards so a level doesn't drag.
 - Level 1 is now a flower and level 2 a watermelon slice (its seeds teach blocking), instead of two yellow circles. Progress on them is kept.
-- The Daily Rang is always one of the pictures, never a pattern, and never the same picture two days running, so the result you share shows something people recognise.
+- The Daily Rang is always one of the pictures, never a pattern, and never the same picture two days running, so the result you share shows something people recognise. Each picture's Daily queues are checked ahead of time (`npm run daily-seeds`), so a Daily opens at once and the server check stays fast.
 
 ### Game waits while the phone is sideways
 - Holding a phone sideways already showed "Turn your phone upright to play". The game now also pauses under that message, so pichkaris don't keep running where you can't see them, and it carries on when you turn the phone back.
