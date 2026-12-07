@@ -4,6 +4,11 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Settings sheet fixes
+- Turning Symbols on or off in a level now redraws them in place; the level carries on instead of starting over (QA3-2).
+- Tapping a blank part of the white settings sheet no longer closes it. The dark area above it, Done and Esc still do (QA3-3).
+- Esc closes the settings sheet on desktop, like Done (QA3-4).
+
 ### CI: boot the leaderboard server
 - CI now starts the API in the real Cloudflare Workers runtime (`wrangler dev`, local database) and checks that it answers. A start-up error like QA3-1 now fails CI instead of waiting for QA or a deploy. Run it locally with `npm run smoke:worker`.
 

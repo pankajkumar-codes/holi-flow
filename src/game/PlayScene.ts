@@ -398,6 +398,13 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.drawClouds();
   }
 
+  /** Symbols switched on or off mid-level: redraw them in place, the level carries on. */
+  redrawSymbols(): void {
+    this.drawSymbols();
+    this.renderLanes();
+    this.renderSlots();
+  }
+
   private drawSymbols(): void {
     this.symbolLayer.clear();
     if (!load().settings.symbols) return;
@@ -582,11 +589,12 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.iconButton(656, 72, 'gear', () => {
       if (this.sheetOpen) return;
       this.sheetOpen = true;
-      openSettings(this, ({ replayTutorial, redraw, wiped }) => {
+      openSettings(this, ({ replayTutorial, redraw, symbols, wiped }) => {
         this.sheetOpen = false;
         if (wiped) this.scene.start('menu');
         else if (replayTutorial) this.scene.restart({ index: 0 });
         else if (redraw) this.restartSame();
+        else if (symbols) this.redrawSymbols();
         // Speed and sound apply live; the level carries on.
       });
     });
