@@ -20,7 +20,7 @@ export default defineConfig({
     port: 4173,
     reuseExistingServer: true,
     timeout: 120_000,
-    env: { VITE_API_URL: 'https://api.holi.test', VITE_GOOGLE_CLIENT_ID: 'test-client' },
+    env: { VITE_API_URL: 'https://api.holi.test', VITE_GOOGLE_CLIENT_ID: 'test-client', VITE_E2E: '1' },
   },
   projects: [
     { name: 'phone', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, browserName: 'chromium' } },

@@ -4,13 +4,16 @@ import { load, markTip, tipSeen } from './storage';
 import { H, THEME, W, button, text } from './theme';
 import { account, mountGoogleButton, signInAvailable } from './account';
 import { track } from './telemetry';
+import { LEVELS } from './levels';
 
 /** Gentle asks: after 5 finished pictures, once more after 20. Never forced. */
 const ASKS: [number, string][] = [[5, 'signup5'], [20, 'signup20']];
 
 export function shouldAskSignup(): string | null {
   if (!signInAvailable() || account()) return null;
-  const done = Object.keys(load().completed).length;
+  // Count main pictures only: festival wins (fx-*) also land in completed.
+  const c = load().completed;
+  const done = LEVELS.filter((l) => c[l.id]).length;
   for (const [n, id] of ASKS) if (done >= n && !tipSeen(id)) return id;
   return null;
 }
