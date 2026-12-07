@@ -1,5 +1,6 @@
 import type { Lang } from './strings';
 import { recordDaily, type StreakState } from '../core/daily';
+import { CHEST_BALLOONS, chestsOpen } from '../core/stars';
 
 export type Speed = 'slow' | 'normal' | 'fast';
 
@@ -11,6 +12,8 @@ export interface SaveData {
   tips: Record<string, true>;
   /** Water balloons in hand (booster). */
   balloons: number;
+  /** Star chests already opened, per chapter index. */
+  chests: Record<string, number>;
   settings: { sound: boolean; music: boolean; symbols: boolean; speed: Speed; lang: Lang; relax: boolean; vibration: boolean };
 }
 
@@ -31,6 +34,7 @@ function defaults(): SaveData {
     tips: {},
     balloons: BALLOON_START,
     daily: { lastDay: 0, streak: 0, best: 0, tokens: 0, results: {} },
+    chests: {},
     settings: { sound: true, music: true, symbols: false, speed: 'normal', lang: hindi ? 'hi' : 'en', relax: false, vibration: true },
   };
 }
@@ -44,7 +48,7 @@ export function load(): SaveData {
     if (raw) {
       const d = JSON.parse(raw) as SaveData;
       const base = defaults();
-      cache = { ...base, ...d, tips: d.tips ?? {}, daily: { ...base.daily, ...d.daily }, settings: { ...base.settings, ...d.settings } };
+      cache = { ...base, ...d, tips: d.tips ?? {}, chests: d.chests ?? {}, daily: { ...base.daily, ...d.daily }, settings: { ...base.settings, ...d.settings } };
       return cache;
     }
   } catch {
@@ -84,6 +88,22 @@ export function markCompleted(levelId: string, ticks: number, stars = 1): boolea
   save();
   onProgress?.();
   return earned;
+}
+
+/**
+ * Opens any star chests a chapter has reached and adds their water balloons (a gift, so it
+ * may go over the usual cap). Returns the balloons given.
+ */
+export function openChests(chapter: number, got: number, max: number): number {
+  const d = load();
+  const had = d.chests[chapter] ?? 0;
+  const now = chestsOpen(got, max);
+  if (now <= had) return 0;
+  const gift = CHEST_BALLOONS.slice(had, now).reduce((a, b) => a + b, 0);
+  d.chests[chapter] = now;
+  d.balloons += gift;
+  save();
+  return gift;
 }
 
 /** Gives a balloon back (Undo of a throw). May go over the cap, so it is never lost. */

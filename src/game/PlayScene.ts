@@ -8,13 +8,13 @@ import { spotAt } from '../core/track';
 import { LEVELS, levelName } from './levels';
 import { STRINGS, type Strings } from './strings';
 import { openSignup, showSignedInToast, shouldAskSignup } from './signupSheet';
-import { load, markCompleted, markDaily, tipSeen, markTip, spendBalloon, refundBalloon, BALLOON_FROM_LEVEL, type Speed } from './storage';
+import { load, markCompleted, openChests, markDaily, tipSeen, markTip, spendBalloon, refundBalloon, BALLOON_FROM_LEVEL, type Speed } from './storage';
 import { dailyLevel, liveStreak, shareText } from '../core/daily';
 import * as sfx from './audio';
 import { drawSymbol, symbolInk } from './symbols';
 import { H, THEME, W, button, hexToInt, hint, text } from './theme';
 import { badge, darken, drawPichkari, drawStar, edgeFor, pichkariSymbolAt, setBadge } from './draw';
-import { starsFor } from '../core/stars';
+import { starsFor, starTotal } from '../core/stars';
 import { Coach, type CoachHost } from './coach';
 import { online, submitDaily } from './api';
 import { rewindLast } from '../core/rewind';
@@ -96,6 +96,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   balloonArmed = false;
   private aimToast?: () => void;
   private earnedBalloon = false;
+  /** Water balloons from star chests this win opened. */
+  private chestGift = 0;
   /** Most pichkaris on the track at once this attempt (for the track-space star). */
   private maxOnTrack = 0;
   private starRun: ReturnType<typeof starsFor> | null = null;
@@ -163,6 +165,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.balloonArmed = false;
     this.balloonBtn = null;
     this.earnedBalloon = false;
+    this.chestGift = 0;
     this.maxOnTrack = 0;
     this.starRun = null;
   }
@@ -1099,6 +1102,9 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       // Undo and balloons both count as help; the track-space star needs a free space all the way.
       this.starRun = starsFor({ helped: this.undone || this.moveLog.some((m) => m.lane < 0), maxOnTrack: this.maxOnTrack, slots: this.game2.slots, relax: this.game2.relax });
       this.earnedBalloon = markCompleted(this.level.id, this.game2.tick, this.starRun.stars);
+      const st = starTotal(chapterLevels.map((l) => l.id), load().completed);
+      this.chestGift = openChests(chapter, st.got, st.max);
+      if (this.chestGift) this.log('chest_opened', { chapter, stars: st.got });
       // A celebration moment for portals: finishing a whole chapter, not every picture.
       if (!before && chapterLevels.every((l) => load().completed[l.id])) platform().happyTime();
     }
@@ -1252,7 +1258,9 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       const secs = Math.round((this.game2.tick * TICK_MS.normal) / 1000);
       add(text(this, W / 2, top + 52, t.won, 52, THEME.accentHex, '800'));
       add(text(this, W / 2, top + 100, `${t.wonSub} · ${this.game2.deploys} ${t.pichkaris} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 24, THEME.softHex, '600'));
-      if (this.earnedBalloon) add(text(this, W / 2, top + 136, t.balloonEarned, 24, THEME.brandDarkHex, '800'));
+      const gift = this.chestGift + (this.earnedBalloon ? 1 : 0);
+      if (this.chestGift) add(text(this, W / 2, top + 136, gift === 1 ? t.chestEarnedOne : t.chestEarned.replace('{n}', `${gift}`), 24, THEME.brandDarkHex, '800'));
+      else if (this.earnedBalloon) add(text(this, W / 2, top + 136, t.balloonEarned, 24, THEME.brandDarkHex, '800'));
       if (this.starRun) this.showStars(this.starRun, top, add);
       const hasNext = this.custom ? false : this.festival ? this.festivalIndex + 1 < festivalLevels(this.festival).length : this.levelIndex + 1 < LEVELS.length;
       // Optional sign-up ask after the 5th (and 20th) picture, before moving on.
