@@ -15,11 +15,11 @@ import { drawSymbol, symbolInk } from './symbols';
 import { THEME, W, button, hexToInt, hint, text } from './theme';
 import { badge, darken, drawPichkari, edgeFor, pichkariSymbolAt, setBadge } from './draw';
 import { Coach, type CoachHost } from './coach';
-import { online, submitDaily } from './api';
+import { online, submitDaily, submitFestival } from './api';
 import { rewindLast } from '../core/rewind';
 import { social } from './mohalla';
 import { currentFestival, festivalLevels, packState, today } from './festivalLevels';
-import { WEEK_DAYS } from '../core/festivalWeek';
+import { seasonKey, WEEK_DAYS } from '../core/festivalWeek';
 import { FESTIVALS } from '../core/festivals';
 import { track, type EventName } from './telemetry';
 import { platform } from '../platform';
@@ -1095,6 +1095,12 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     }
     this.log('level_win', { level: this.level.id, ticks: this.game2.tick, deploys: this.game2.deploys });
     if (!this.custom) this.countFestivalDay();
+    // Mohalla challenge: festival pictures count for your mohalla while the season is on.
+    const fest = this.festival ? currentFestival() : null;
+    if (fest && fest.id === this.festival && online() && social().groups.length) {
+      const { y, m, d } = today();
+      void submitFestival(seasonKey(fest, y, m, d), this.level.id, this.moveLog);
+    }
     platform().gameplayStop();
     sfx.bloom();
     buzz('win');

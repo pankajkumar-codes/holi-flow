@@ -14,6 +14,15 @@ CREATE TABLE IF NOT EXISTS daily_results (
   PRIMARY KEY (day, device_id)
 );
 CREATE INDEX IF NOT EXISTS daily_by_ticks ON daily_results (day, ticks);
+-- Mohalla festival challenge: which festival pictures a device finished in a season
+-- (sent only while the player is in a mohalla). Season like "holi-2027".
+CREATE TABLE IF NOT EXISTS festival_results (
+  season TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  level_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (season, device_id, level_id)
+);
 -- Mohalla: friends-only groups joined by invite code.
 CREATE TABLE IF NOT EXISTS groups (
   code TEXT PRIMARY KEY,

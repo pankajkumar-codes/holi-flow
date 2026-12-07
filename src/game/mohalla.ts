@@ -114,6 +114,17 @@ export async function fetchBoard(day: number, group?: string): Promise<BoardRow[
   return r ? r.rows : null;
 }
 
+export interface FestivalBoard {
+  total: number;
+  goal: number;
+  rows: { nickname: string; pictures: number; me?: boolean }[];
+}
+
+/** The mohalla's festival challenge: pictures per member, the total and the goal. */
+export function fetchFestivalBoard(season: string, group: string): Promise<FestivalBoard | null> {
+  return call<FestivalBoard>('GET', `/api/festival/${season}/board?${new URLSearchParams({ group })}`, undefined, undefined, { 'x-device-id': deviceId() });
+}
+
 /** Reports a name on a board. Resolves to whether the report went through. */
 export async function reportName(day: number, rid: string, group?: string): Promise<boolean> {
   const r = await call<{ reported: boolean }>('POST', `/api/daily/${day}/report`, { deviceId: deviceId(), rid, ...(group ? { group } : {}) });

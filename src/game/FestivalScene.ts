@@ -6,7 +6,9 @@ import { THEME, W, text } from './theme';
 import { card, drawThumb, ensureDot, lockIcon } from './MenuScene';
 import { currentFestival, festivalLevels, packState, today } from './festivalLevels';
 import { festivalDays } from './storage';
-import { WEEK_DAYS } from '../core/festivalWeek';
+import { seasonKey, WEEK_DAYS } from '../core/festivalWeek';
+import { online } from './api';
+import { fetchFestivalBoard, social } from './mohalla';
 import { FESTIVALS } from '../core/festivals';
 import { levelName } from './levels';
 
@@ -85,6 +87,29 @@ export class FestivalScene extends Phaser.Scene {
         sfx.tap();
         this.scene.start('play', { festival: fest.id, index: k });
       });
+    });
+    const group = social().groups[0];
+    if (live && online() && group) this.mohallaCard(top + Math.ceil(levels.length / cols) * (th + gap) + 8, fest.name[lang], seasonKey(fest, y, m, d), group, t);
+  }
+
+  /** Mohalla challenge card: the mohalla's pictures this season against its goal, top three names. */
+  private mohallaCard(y: number, name: string, season: string, group: string, t: Strings): void {
+    const h = 150;
+    const g = card(this, 40, y, 640, h, 0xffffff);
+    text(this, 72, y + 32, t.mohallaFest.replace('{f}', name), 26, THEME.inkHex, '800').setOrigin(0, 0.5);
+    const status = text(this, 648, y + 32, '…', 22, THEME.softHex, '700').setOrigin(1, 0.5);
+    const names = text(this, 72, y + 116, '', 20, THEME.softHex, '600').setOrigin(0, 0.5).setWordWrapWidth(576).setAlign('left');
+    g.fillStyle(THEME.cardSunk, 1).fillRoundedRect(72, y + 62, 576, 24, 12);
+    void fetchFestivalBoard(season, group).then((b) => {
+      if (!this.sys.isActive() || !status.active) return;
+      if (!b) {
+        status.setText(t.mohallaFestOffline);
+        return;
+      }
+      status.setText(t.mohallaFestCount.replace('{n}', `${b.total}`).replace('{g}', `${b.goal}`));
+      const f = Math.min(1, b.total / b.goal);
+      if (f > 0) g.fillStyle(b.total >= b.goal ? 0x30ab5f : THEME.accent, 1).fillRoundedRect(72, y + 62, Math.max(24, 576 * f), 24, 12);
+      names.setText(b.rows.length ? b.rows.slice(0, 3).map((r) => `${r.me ? t.you : r.nickname} ${r.pictures}`).join('   ') : t.mohallaFestEmpty);
     });
   }
 
