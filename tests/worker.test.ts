@@ -170,8 +170,8 @@ describe('worker API', () => {
     expect(await (await report(43)).json()).toEqual({ reported: true, hidden: true });
     expect((await board(41)).some((r) => r.nickname === 'Rude Name')).toBe(false);
     // The player sees their own row flagged, so the game can tell them; nobody else does.
-    type Row = { nickname: string; me?: boolean; nameHidden?: boolean };
-    expect((await board(40)).find((r) => r.me)).toMatchObject({ nickname: 'Player', nameHidden: true });
+    type Row = { nickname: string; me?: boolean; nameHidden?: string };
+    expect((await board(40)).find((r) => r.me)).toMatchObject({ nickname: 'Player', nameHidden: 'Rude Name' });
     expect(((await board(41)) as Row[]).some((r) => r.nameHidden)).toBe(false);
     expect((await put(e, '/api/players/me', { deviceId: dev(40), nickname: 'Rude Name' })).status).toBe(422);
     expect((await put(e, '/api/players/me', { deviceId: dev(40), nickname: 'Nice Name' })).status).toBe(200);

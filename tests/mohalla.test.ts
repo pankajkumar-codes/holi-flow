@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { boardTime, cleanNickname, joinMohalla, leaveGroup, setNickname, social } from '../src/game/mohalla';
+import { boardTime, cleanNickname, forgetHiddenNickname, joinMohalla, leaveGroup, setNickname, social } from '../src/game/mohalla';
 
 function fakeStorage() {
   const m = new Map<string, string>();
@@ -29,6 +29,16 @@ describe('mohalla helpers', () => {
     expect(social().groups).toEqual(['ABC234']);
     await leaveGroup('ABC234');
     expect(social().groups).toEqual([]);
+  });
+
+  it('forgets only the name that reports hid, not a newer one still to be sent (QA3-6)', () => {
+    vi.stubGlobal('localStorage', fakeStorage());
+    localStorage.setItem('holiflow.social', JSON.stringify({ nickname: 'Rani', groups: [] }));
+    expect(forgetHiddenNickname('Pinky')).toBe(false); // picked "Rani" offline after "Pinky" was hidden
+    expect(social().nickname).toBe('Rani');
+    expect(forgetHiddenNickname('Rani')).toBe(true);
+    expect(social().nickname).toBe('');
+    expect(forgetHiddenNickname('Rani')).toBe(false); // said once
   });
 
   it('does not join offline or with a malformed code', async () => {

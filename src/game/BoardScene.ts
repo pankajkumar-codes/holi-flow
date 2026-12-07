@@ -90,7 +90,8 @@ export class BoardScene extends Phaser.Scene {
       return;
     }
     // Reports hid the name this player chose: say so once and clear the field (QA3-6).
-    if (rows.some((r) => r.me && r.nameHidden) && forgetHiddenNickname()) {
+    const hidden = rows.find((r) => r.me)?.nameHidden;
+    if (hidden && forgetHiddenNickname(hidden)) {
       const field = document.getElementById('nickname') as HTMLInputElement | null;
       if (field) field.value = '';
       this.flash(t.nameHidden);

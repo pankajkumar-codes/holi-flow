@@ -91,7 +91,7 @@ test('a player whose name reports hid is told, and the field is cleared (QA3-6)'
     let body: unknown = { ok: true };
     if (u.pathname.endsWith('/board')) {
       boards++;
-      body = { rows: [{ rank: 1, nickname: 'Chotu', ticks: 900, rid: '0123456789abcdef' }, { rank: 2, nickname: 'Player', ticks: 1200, me: true, nameHidden: true }] };
+      body = { rows: [{ rank: 1, nickname: 'Chotu', ticks: 900, rid: '0123456789abcdef' }, { rank: 2, nickname: 'Player', ticks: 1200, me: true, nameHidden: 'Pinky' }] };
     }
     await r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
   });

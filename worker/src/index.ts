@@ -3,7 +3,7 @@
  *
  *  POST   /api/daily/:day/result   { deviceId, nickname?, moves }  -> verified result
  *  GET    /api/daily/:day/board?group=CODE  (x-device-id: DEVICE)  -> top 50 (or a mohalla); `me` marks your row,
- *                                                                     `nameHidden` too when reports hid your name
+ *                                                                     `nameHidden` (the name) when reports hid it
  *  POST   /api/groups              { deviceId }                    -> { code }
  *  POST   /api/groups/:code/join   { deviceId }
  *  POST   /api/groups/:code/leave  { deviceId }                    -> removes this device from the mohalla
@@ -109,9 +109,15 @@ async function allowedNickname(env: Env, deviceId: string, n: string | null): Pr
   return hid ? false : n;
 }
 
-/** Whether reports have ever hidden a name this player chose. */
-async function nameWasHidden(env: Env, deviceId: string): Promise<boolean> {
-  return !!(await env.DB.prepare('SELECT 1 AS x FROM hidden_names WHERE device_id = ? LIMIT 1').bind(deviceId).first());
+/** The last name of this player's that reports hid, if any. Only ever sent back to that player. */
+async function lastHiddenName(env: Env, deviceId: string): Promise<string | null> {
+  const r = await env.DB.prepare('SELECT nickname FROM hidden_names WHERE device_id = ? ORDER BY hidden_at DESC LIMIT 1').bind(deviceId).first<{ nickname: string }>();
+  return r?.nickname ?? null;
+}
+
+async function hiddenField(env: Env, deviceId: string): Promise<{ nameHidden?: string }> {
+  const n = await lastHiddenName(env, deviceId);
+  return n ? { nameHidden: n } : {};
 }
 
 async function rateLimited(env: Env, key: string, limit: number, windowSec: number, now: number): Promise<boolean> {
@@ -253,11 +259,9 @@ export async function handle(req: Request, env: Env, now = Date.now(), deps: Dep
           rank: i + 1,
           nickname: r.nickname ?? 'Player',
           ticks: r.ticks,
-          // Only a chosen name can be reported, and never your own. Your own unnamed row says
-          // whether reports hid your name, so the game can tell you and clear the field (QA3-6).
-          ...(me && r.device_id === me
-            ? { me: true, ...(!r.nickname && (await nameWasHidden(env, me)) ? { nameHidden: true } : {}) }
-            : r.nickname ? { rid: await rowId(day, r.device_id) } : {}),
+          // Only a chosen name can be reported, and never your own. Your own unnamed row names
+          // the name reports hid, so the game can tell you and clear the field (QA3-6).
+          ...(me && r.device_id === me ? { me: true, ...(!r.nickname ? await hiddenField(env, me) : {}) } : r.nickname ? { rid: await rowId(day, r.device_id) } : {}),
         })),
       ),
     }, 200, { ...cors, 'cache-control': 'private, no-store' });
