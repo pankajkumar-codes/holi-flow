@@ -27,6 +27,14 @@ test('with reduced motion the level 1 coach stays still and the settings sheet f
   await page.waitForTimeout(500);
   expect(await looping()).toBe(0);
 
+  // The "these squares are left" hint dims the squares instead of growing them.
+  const scaling = await page.evaluate(() => {
+    const s = (window as any).__holi.scene.getScene('play');
+    s.pulseHints();
+    return s.tweens.getTweens().filter((t: any) => (t.data ?? []).some((d: any) => String(d.key).startsWith('scale'))).length;
+  });
+  expect(scaling).toBe(0);
+
   // The settings sheet never slides: it starts in place and only fades.
   const ys = await page.evaluate(async () => {
     const s = (window as any).__holi.scene.getScene('play');
