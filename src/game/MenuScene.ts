@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { isLevelData } from '../core/levelCheck';
 import { LEVELS } from './levels';
-import { STRINGS } from './strings';
+import { STRINGS, type Strings } from './strings';
 import { load } from './storage';
 import * as sfx from './audio';
 import { reducedMotion } from './feel';
@@ -15,7 +15,7 @@ import { dailyLevel, dailyNumber, liveStreak, msUntilNextDaily } from '../core/d
 import { online } from './api';
 import { joinFromLink } from './mohalla';
 import { drawStar } from './draw';
-import { starTotal } from '../core/stars';
+import { chestSteps, starTotal } from '../core/stars';
 
 /** Draw a level's picture into a box: painted, or a faint silhouette. */
 export function drawThumb(g: Phaser.GameObjects.Graphics, lvl: LevelData, cx: number, cy: number, box: number, painted: boolean, alpha = 1): void {
@@ -296,8 +296,34 @@ export class ChapterScene extends Phaser.Scene {
         this.scene.start('play', { index: i });
       });
     });
+    this.chestStrip(1122, chapter, st.got, st.max, STRINGS[s.settings.lang]);
     showSignedInToast(this);
   }
+
+  /** Star chests: a bar of this chapter's stars with a chest at each third. */
+  private chestStrip(y: number, chapter: number, got: number, max: number, t: Strings): void {
+    const g = card(this, 40, y, 640, 124, 0xfff6c8);
+    text(this, 72, y + 30, t.chestTitle, 26, THEME.inkHex, '800').setOrigin(0, 0.5);
+    text(this, 648, y + 30, t.chestHint, 19, THEME.softHex, '600').setOrigin(1, 0.5);
+    const bx = 72;
+    const bw = 520;
+    const by = y + 82;
+    g.fillStyle(0xffffff, 1).fillRoundedRect(bx, by - 9, bw, 18, 9);
+    if (got) g.fillStyle(0xf1a305, 1).fillRoundedRect(bx, by - 9, Math.max(18, (bw * Math.min(got, max)) / max), 18, 9);
+    const opened = load().chests[chapter] ?? 0;
+    chestSteps(max).forEach((n, i) => {
+      const cx = bx + (bw * n) / max;
+      drawChest(g, cx, by, i < opened || got >= n);
+      text(this, cx, by + 30, `${n}`, 16, THEME.softHex, '800');
+    });
+  }
+}
+
+/** A small chest: closed brown, or open and gold. */
+function drawChest(g: Phaser.GameObjects.Graphics, x: number, y: number, open: boolean): void {
+  g.fillStyle(open ? 0xf1a305 : 0x8e654f, 1).fillRoundedRect(x - 18, y - 12, 36, 26, 5);
+  g.fillStyle(open ? 0xffe111 : 0x6d4c3a, 1).fillRoundedRect(x - 18, open ? y - 24 : y - 18, 36, 10, 4);
+  g.fillStyle(open ? 0x5dc3ff : 0xffe111, 1).fillCircle(x, y, 4);
 }
 
 /** Play-test from the developer level editor (editor.html opens index.html?editor=1). */

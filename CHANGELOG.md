@@ -4,6 +4,10 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Star chests
+- Each chapter has three star chests, opening at 20, 40 and 60 of its 60 stars. They hold 1, 1 and 2 water balloons, given even past the usual cap of 9.
+- The chapter screen shows a star bar with the three chests, and the win screen says when a chest opens.
+
 ### Stars and a bigger finish
 - Every picture now gives up to three stars: one for painting it, one for doing it without Undo or a water balloon, and one for never filling every track space. Relax mode can earn the first two.
 - The stars pop in over the win sheet with what each was for. Your best stars for a picture are kept, also across devices when signed in.
