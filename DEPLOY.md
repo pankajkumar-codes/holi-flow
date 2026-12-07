@@ -22,5 +22,12 @@ Optional analytics: add `VITE_POSTHOG_KEY` (PostHog project with "Discard client
 4. Re-run `schema.sql` on D1 (it only adds the `accounts` and `sessions` tables).
 Without both ids the game hides every sign-in button and works fully anonymous.
 
+## Leaderboard names (blocklist + reports)
+Nicknames with swear words (English, Hindi, Hinglish; list in `src/core/nickname.ts`) are refused by the worker. Players who finished a day's picture can report a name on that board; after 3 different reports the name is hidden and that player can't reuse it. Re-run `schema.sql` once to add the `name_reports` and `hidden_names` tables. To review what was hidden:
+```bash
+npx wrangler d1 execute holi-flow --remote --command "SELECT nickname, datetime(hidden_at/1000,'unixepoch') FROM hidden_names ORDER BY hidden_at DESC LIMIT 50"
+```
+To restore a name hidden by mistake, delete its row from `hidden_names` (the player then sets it again). To block a new word, add it to `src/core/nickname.ts` and redeploy the worker.
+
 ## Web game portals
 `src/platform/index.ts` is the single place for portal SDKs (gameplay start/stop, happy time, rewarded ads). Add an adapter and call `setPlatform()` in `src/main.ts` for a portal build.

@@ -124,4 +124,50 @@ describe('worker API', () => {
     expect((await rows()).length).toBe(1);
     expect((await post(e, `/api/groups/ABCDE1/leave`, { deviceId: dev(31) })).status).toBe(400);
   });
+
+  it('refuses blocked nicknames: PUT says so, a result keeps counting as "Player"', async () => {
+    const e = env();
+    await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(30), nickname: 'f.u.c.k', moves });
+    const board = async () => ((await (await get(e, `/api/daily/${DAY}/board`)).json()) as { rows: { nickname: string }[] }).rows;
+    expect((await board())[0].nickname).toBe('Player');
+    const r = await put(e, '/api/players/me', { deviceId: dev(30), nickname: 'chut1ya' });
+    expect(r.status).toBe(422);
+    expect(await r.json()).toEqual(expect.objectContaining({ blocked: true }));
+    expect((await put(e, '/api/players/me', { deviceId: dev(30), nickname: 'Kshitij' })).status).toBe(200);
+    expect((await board())[0].nickname).toBe('Kshitij');
+  });
+
+  it('hides a name after 3 players who finished report it, and that player cannot reuse it', async () => {
+    const e = env();
+    await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(40), nickname: 'Rude Name', moves });
+    for (const n of [41, 42, 43, 44]) await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(n), moves });
+    const board = async (me: number) =>
+      ((await (await get(e, `/api/daily/${DAY}/board?me=${dev(me)}`)).json()) as { rows: { nickname: string; rid?: string; me?: boolean }[] }).rows;
+    const rows = await board(41);
+    const target = rows.find((r) => r.nickname === 'Rude Name')!;
+    expect(target.rid).toMatch(/^[a-f0-9]{16}$/);
+    // Unnamed rows and your own row have no handle; device ids never appear.
+    expect(rows.filter((r) => r.rid).length).toBe(1);
+    expect((await board(40)).find((r) => r.me)?.rid).toBeUndefined();
+    const report = (from: number, rid = target.rid) => post(e, `/api/daily/${DAY}/report`, { deviceId: dev(from), rid });
+    // Someone who hasn't finished today can't report; nor can the player report themselves.
+    expect((await report(99)).status).toBe(403);
+    expect((await report(40)).status).toBe(404);
+    expect((await report(41, '0000000000000000')).status).toBe(404);
+    expect(await (await report(41)).json()).toEqual({ reported: true, hidden: false });
+    expect(await (await report(41)).json()).toEqual({ reported: true, hidden: false }); // a repeat doesn't count twice
+    expect(await (await report(42)).json()).toEqual({ reported: true, hidden: false });
+    expect(await (await report(43)).json()).toEqual({ reported: true, hidden: true });
+    expect((await board(41)).some((r) => r.nickname === 'Rude Name')).toBe(false);
+    expect((await put(e, '/api/players/me', { deviceId: dev(40), nickname: 'Rude Name' })).status).toBe(422);
+    expect((await put(e, '/api/players/me', { deviceId: dev(40), nickname: 'Nice Name' })).status).toBe(200);
+  });
+
+  it('a report handle is different each day and for each player', async () => {
+    const e = env();
+    await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(50), nickname: 'Asha', moves });
+    await post(e, `/api/daily/${DAY}/result`, { deviceId: dev(51), nickname: 'Bela', moves });
+    const rows = ((await (await get(e, `/api/daily/${DAY}/board`)).json()) as { rows: { rid: string }[] }).rows;
+    expect(new Set(rows.map((r) => r.rid)).size).toBe(2);
+  });
 });

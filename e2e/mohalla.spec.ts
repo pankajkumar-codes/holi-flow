@@ -10,7 +10,7 @@ async function mockBoards(page: Page, calls: string[]) {
     if (u.pathname === '/api/players/me') body = { nickname: JSON.parse(req.postData() ?? '{}').nickname };
     else if (u.pathname.endsWith('/board')) {
       body = u.searchParams.get('group')
-        ? { rows: [{ rank: 1, nickname: 'Chotu', ticks: 900 }, { rank: 2, nickname: 'राधा', ticks: 1200, me: true }] }
+        ? { rows: [{ rank: 1, nickname: 'Chotu', ticks: 900, rid: '0123456789abcdef' }, { rank: 2, nickname: 'राधा', ticks: 1200, me: true }] }
         : { rows: [{ rank: 1, nickname: 'Speedy', ticks: 600 }] };
     } else if (u.pathname === '/api/groups') body = { code: 'NEWG23' };
     else if (u.pathname.endsWith('/join')) body = { code: u.pathname.split('/')[3] };
@@ -42,6 +42,22 @@ test('an invite link joins a mohalla; the world board starts a new one', async (
   await expect.poll(() => calls.filter((c) => c.includes('/board?') && c.includes('group=ABC234')).length).toBeGreaterThan(1);
   await page.waitForTimeout(500);
   await page.screenshot({ path: `test-results/mohalla-board-${test.info().project.name}.png` });
+
+  // A blocked nickname is refused here, before it reaches the server.
+  const puts = calls.filter((c) => c === 'PUT /api/players/me').length;
+  await page.locator('#nickname').fill('chut1ya');
+  await page.locator('#nickname').press('Enter');
+  await expect(page.locator('#nickname')).toHaveValue('Pinky');
+  expect(calls.filter((c) => c === 'PUT /api/players/me').length).toBe(puts);
+
+  // Report another player's name: the flag on that row, then Report on the confirm card.
+  const b0 = (await page.locator('canvas').boundingBox())!;
+  const at = (x: number, y: number) => page.mouse.click(b0.x + (x / 720) * b0.width, b0.y + (y / 1280) * b0.height);
+  await at(632, 276);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `test-results/mohalla-report-${test.info().project.name}.png` });
+  await at(230, 720);
+  await expect.poll(() => calls.some((c) => /^POST \/api\/daily\/\d+\/report$/.test(c))).toBe(true);
 
   // Then start a new mohalla from the world board.
   await page.evaluate(() => (window as any).__holi.scene.getScene('board').scene.restart({ day: 5, tab: 'world' }));
