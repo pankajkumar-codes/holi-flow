@@ -20,7 +20,7 @@ import { rewindLast } from '../core/rewind';
 import { social } from './mohalla';
 import { festivalLevels } from './festivalLevels';
 import { FESTIVALS } from '../core/festivals';
-import { track } from './telemetry';
+import { track, type EventName } from './telemetry';
 import { platform } from '../platform';
 import { openSettings } from './settingsSheet';
 import { buzz, reducedMotion, sheetIn } from './feel';
@@ -105,6 +105,11 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     super('play');
   }
 
+  /** Analytics, except for editor play-tests: those are a developer's levels, not players'. */
+  private log(event: EventName, props?: Record<string, string | number | boolean>): void {
+    if (!this.custom) track(event, props);
+  }
+
   init(data: { index?: number; daily?: number; festival?: string; custom?: LevelData; undo?: Move[]; relax?: boolean }): void {
     this.daily = data.daily ?? 0;
     this.custom = data.custom ?? null;
@@ -131,7 +136,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
         }
       } catch {
         // Log did not fit (should not happen): fall back to a fresh start, and say so.
-        track('undo_failed', { level: this.level.id, deploys: data.undo.length });
+        this.log('undo_failed', { level: this.level.id, deploys: data.undo.length });
       }
     }
     this.keys = paletteKeys(this.level);
@@ -213,14 +218,14 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     }
     else this.coach.onStart();
     this.bindKeys();
-    if (!this.undone) track('level_start', { level: this.daily ? `daily-${this.daily}` : this.level.id });
+    if (!this.undone) this.log('level_start', { level: this.daily ? `daily-${this.daily}` : this.level.id });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       // The top bar (where the balloon button itself sits) never throws or cancels.
       if (this.balloonArmed && !this.ended && p.worldY > 140) this.throwBalloon(p.worldX, p.worldY);
     });
     platform().gameplayStart();
     this.events.once('shutdown', () => {
-      if (!this.ended) track('level_quit', { level: this.level.id, painted: this.cells.length - this.game2.remaining });
+      if (!this.ended) this.log('level_quit', { level: this.level.id, painted: this.cells.length - this.game2.remaining });
       platform().gameplayStop();
     });
     this.cameras.main.fadeIn(160, 253, 246, 236);
@@ -568,7 +573,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     }
     if (this.balloonsAllowed) this.drawBalloonButton();
     this.iconButton(568, 72, 'hint', () => {
-      track('hint_used', { level: this.level.id });
+      this.log('hint_used', { level: this.level.id });
       this.coach.showHand();
     });
     this.iconButton(656, 72, 'gear', () => {
@@ -655,7 +660,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.balloonArmed = false;
     // Logged with the taps so Undo can replay (or take back) the throw.
     this.moveLog.push({ tick: this.game2.tick, lane: -1, cell });
-    track('balloon_used', { level: this.level.id, cells: cells.length });
+    this.log('balloon_used', { level: this.level.id, cells: cells.length });
     this.handleEvents(this.game2.balloon(cell));
     this.renderLanes();
     this.renderSlots();
@@ -1036,7 +1041,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     const last = this.moveLog[this.moveLog.length - 1];
     // Undoing a throw gives the balloon back.
     if (last?.lane < 0) refundBalloon();
-    track('undo_used', { level: this.level.id, deploys: this.moveLog.length, balloon: last?.lane < 0 });
+    this.log('undo_used', { level: this.level.id, deploys: this.moveLog.length, balloon: last?.lane < 0 });
     this.scene.restart({ ...(this.custom ? { custom: this.custom } : this.festival ? { festival: this.festival, index: this.festivalIndex } : { index: this.levelIndex }), undo: [...this.moveLog], relax: this.game2.relax });
   }
 
@@ -1048,7 +1053,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.ended = true;
     if (this.daily) {
       markDaily(this.daily, this.game2.tick);
-      track('daily_complete', { day: this.daily, ticks: this.game2.tick });
+      this.log('daily_complete', { day: this.daily, ticks: this.game2.tick });
       void submitDaily(this.daily, this.moveLog, social().nickname).then((r) => {
         if (r) this.events.emit('daily-rank', r.rank);
       });
@@ -1060,7 +1065,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       // A celebration moment for portals: finishing a whole chapter, not every picture.
       if (!before && chapterLevels.every((l) => load().completed[l.id])) platform().happyTime();
     }
-    track('level_win', { level: this.level.id, ticks: this.game2.tick, deploys: this.game2.deploys });
+    this.log('level_win', { level: this.level.id, ticks: this.game2.tick, deploys: this.game2.deploys });
     platform().gameplayStop();
     sfx.bloom();
     buzz('win');
@@ -1091,7 +1096,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   private onLose(): void {
     this.ended = true;
-    track('level_fail', { level: this.level.id, painted: this.cells.length - this.game2.remaining });
+    this.log('level_fail', { level: this.level.id, painted: this.cells.length - this.game2.remaining });
     platform().gameplayStop();
     sfx.fail();
     buzz('lose');

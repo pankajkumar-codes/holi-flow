@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { isLevelData } from '../core/levelCheck';
 import { LEVELS } from './levels';
 import { STRINGS } from './strings';
 import { load } from './storage';
@@ -293,7 +294,9 @@ export class ChapterScene extends Phaser.Scene {
 function editorLevel(): LevelData | null {
   try {
     if (!new URLSearchParams(location.search).has('editor')) return null;
-    return JSON.parse(localStorage.getItem('holiflow.editor.level') ?? 'null');
+    const lvl: unknown = JSON.parse(localStorage.getItem('holiflow.editor.level') ?? 'null');
+    // A broken or hand-edited level is ignored: the normal menu opens instead.
+    return isLevelData(lvl) ? lvl : null;
   } catch {
     return null;
   }

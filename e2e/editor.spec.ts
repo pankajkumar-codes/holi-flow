@@ -21,3 +21,17 @@ test('index.html?editor=1 play-tests the level saved by the editor', async ({ pa
   expect(completed['ed-1']).toBeUndefined();
   expect(errors).toEqual([]);
 });
+
+test('index.html?editor=1 with a broken saved level opens the normal game instead', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'one size is enough for a developer tool');
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(() => localStorage.setItem('holiflow.editor.level', JSON.stringify({ id: 'bad', name: 'Bad', width: 3, height: 3, pixels: [0], lanes: [] })));
+  await page.goto('/?editor=1');
+  await page.waitForFunction(() => !!(window as any).__holi?.scene?.isActive);
+  await page.waitForFunction(() => (window as any).__holi.scene.getScenes(true).some((s: any) => s.scene.key === 'menu' || s.scene.key === 'play'));
+  await page.waitForTimeout(500);
+  const level = await page.evaluate(() => (window as any).__holi.scene.getScene('play')?.level?.id ?? null);
+  expect(level).not.toBe('bad');
+  expect(errors).toEqual([]);
+});
