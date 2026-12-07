@@ -20,9 +20,10 @@ const BRASS_DARK = 0xa8861c;
 /**
  * A pichkari (water gun) facing right, centred at (x, y), 100 x 60 at scale 1
  * (geometry from team/design/mocks.html): plunger handle, pill reservoir, brass nozzle.
- * `pair` draws the reservoir in two halves for a jodi (two-colour) pichkari.
+ * `bands` draws the reservoir in stripes: two for a jodi (two-colour) pichkari, three for a
+ * toli (group) pichkari. `next` rings the stripe a toli fires next.
  */
-export function drawPichkari(g: Phaser.GameObjects.Graphics, x: number, y: number, scale: number, hex: string, pair?: [string, string]): void {
+export function drawPichkari(g: Phaser.GameObjects.Graphics, x: number, y: number, scale: number, hex: string, bands?: string[], next?: number): void {
   const s = scale;
   const ox = x - 50 * s;
   const oy = y - 30 * s;
@@ -31,9 +32,19 @@ export function drawPichkari(g: Phaser.GameObjects.Graphics, x: number, y: numbe
   g.fillStyle(d, 1);
   g.fillRoundedRect(ox, oy + 22 * s, 22 * s, 16 * s, 5 * s);
   g.fillRoundedRect(ox - 6 * s, oy + 16 * s, 8 * s, 28 * s, 4 * s);
-  if (pair) {
-    g.fillStyle(hexToInt(pair[0]), 1).fillRoundedRect(ox + 18 * s, oy + 12 * s, 23 * s, 36 * s, { tl: 18 * s, bl: 18 * s, tr: 0, br: 0 });
-    g.fillStyle(hexToInt(pair[1]), 1).fillRoundedRect(ox + 41 * s, oy + 12 * s, 23 * s, 36 * s, { tl: 0, bl: 0, tr: 18 * s, br: 18 * s });
+  if (bands && bands.length > 1) {
+    const n = bands.length;
+    const bw = 46 / n;
+    bands.forEach((b, i) => {
+      const r = { tl: i === 0 ? 18 * s : 0, bl: i === 0 ? 18 * s : 0, tr: i === n - 1 ? 18 * s : 0, br: i === n - 1 ? 18 * s : 0 };
+      g.fillStyle(hexToInt(b), 1).fillRoundedRect(ox + (18 + bw * i) * s, oy + 12 * s, bw * s, 36 * s, r);
+    });
+    if (next !== undefined) {
+      // A white dot with a dark ring on the stripe that fires next.
+      const cx = ox + (18 + bw * next + bw / 2) * s;
+      g.fillStyle(0xffffff, 1).fillCircle(cx, oy + 38 * s, 5 * s);
+      g.lineStyle(Math.max(1, 2 * s), THEME.ink, 1).strokeCircle(cx, oy + 38 * s, 5 * s);
+    }
   } else {
     g.fillStyle(col, 1).fillRoundedRect(ox + 18 * s, oy + 12 * s, 46 * s, 36 * s, 18 * s);
   }

@@ -40,6 +40,8 @@ const LEGEND_Y = 1000;
 interface ShooterView {
   c: Phaser.GameObjects.Container;
   gun: Phaser.GameObjects.Container;
+  /** The pichkari drawing, redrawn when a toli pichkari changes colour. */
+  gg: Phaser.GameObjects.Graphics;
   badge: Phaser.GameObjects.Container;
   from: number;
   to: number;
@@ -165,7 +167,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   startAutoplay(moves: Move[], opts: { tickMs?: number } = {}): void {
     this.testTickMs = opts.tickMs ?? 0;
     // Tests drive the game directly, so switch off every coaching pause.
-    for (const id of ['tut1', 'c9', 'block', 'full', 'last', 'stuck', 'jodi', 'cloud', 'taps3', 'balloon']) markTip(id);
+    for (const id of ['tut1', 'c9', 'block', 'full', 'last', 'stuck', 'jodi', 'cloud', 'toli', 'taps3', 'balloon']) markTip(id);
     this.coach.paused = false;
     this.autoplay = [...moves];
   }
@@ -676,9 +678,16 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       const s = g.track[i];
       if (s) {
         const hex = this.level.palette[s.color];
-        gr.fillStyle(hexToInt(hex), 1).fillCircle(cx, SLOT_Y, r);
+        if (s.toli) {
+          // Toli: one wedge per colour, so it reads as a group pichkari.
+          const n = s.toli.length;
+          s.toli.forEach((c, k) => {
+            const a0 = -Math.PI / 2 + (k * 2 * Math.PI) / n;
+            gr.fillStyle(hexToInt(this.level.palette[c]), 1).slice(cx, SLOT_Y, r, a0, a0 + (2 * Math.PI) / n, false).fillPath();
+          });
+        } else gr.fillStyle(hexToInt(hex), 1).fillCircle(cx, SLOT_Y, r);
         gr.lineStyle(3, full ? THEME.warn : darken(hexToInt(hex), 0.2), 1).strokeCircle(cx, SLOT_Y, r);
-        if (load().settings.symbols) drawSymbol(gr, MASTER_PALETTE[this.keys[s.color]].symbol, cx, SLOT_Y, 13, symbolInk(hex), 1);
+        if (load().settings.symbols && !s.toli) drawSymbol(gr, MASTER_PALETTE[this.keys[s.color]].symbol, cx, SLOT_Y, 13, symbolInk(hex), 1);
       } else {
         // dashed empty socket
         gr.lineStyle(3, THEME.trackEdge, 1);
@@ -751,18 +760,38 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     g.fillStyle(THEME.lip, 1).fillRoundedRect(-w / 2, -h / 2 + 6, w, h, 32);
     g.fillStyle(front ? 0xffffff : THEME.cardSunk, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 32);
     if (front) g.lineStyle(3, edgeFor(hex), 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 32);
-    const pair = this.jodiOf(p.color);
     const scale = front ? Math.min(1.12, (w - 30) / 104) : 0.9;
     const gy = front ? 6 : 10;
-    drawPichkari(g, 0, gy, scale, hex, pair ? [this.level.palette[pair.a], this.level.palette[pair.b]] : undefined);
-    if (load().settings.symbols) {
-      const sp = pichkariSymbolAt(0, gy, scale);
-      drawSymbol(g, MASTER_PALETTE[this.keys[p.color]].symbol, sp.x, sp.y, sp.r, symbolInk(hex), 1);
-    }
+    this.drawGun(g, gy, scale, p.color, p.toli, 0);
     const items: Phaser.GameObjects.GameObject[] = [g];
     if (front) items.push(badge(this, w / 2 - 28, -h / 2 + 28, p.shots, 44));
     else items.push(text(this, 0, h / 2 - 22, `${p.shots}`, 24, THEME.inkHex, '700'));
     return this.add.container(x, y, items);
+  }
+
+  /** A pichkari with its stripes and colour-blind symbols: plain, jodi, or toli (next stripe ringed). */
+  private drawGun(g: Phaser.GameObjects.Graphics, gy: number, scale: number, color: number, toli?: number[], fired = 0): void {
+    const hex = this.level.palette[color];
+    const symbols = load().settings.symbols;
+    if (toli) {
+      const next = fired % toli.length;
+      drawPichkari(g, 0, gy, scale, hex, toli.map((c) => this.level.palette[c]), next);
+      if (symbols) {
+        // Small symbols, one per stripe, so colour-blind players can read the order too.
+        const bw = 46 / toli.length;
+        toli.forEach((c, i) => {
+          const bx = (-50 + 18 + bw * i + bw / 2) * scale;
+          drawSymbol(g, MASTER_PALETTE[this.keys[c]].symbol, bx, gy - 4 * scale, 6 * scale, symbolInk(this.level.palette[c]), 1);
+        });
+      }
+      return;
+    }
+    const pair = this.jodiOf(color);
+    drawPichkari(g, 0, gy, scale, hex, pair ? [this.level.palette[pair.a], this.level.palette[pair.b]] : undefined);
+    if (symbols) {
+      const sp = pichkariSymbolAt(0, gy, scale);
+      drawSymbol(g, MASTER_PALETTE[this.keys[color]].symbol, sp.x, sp.y, sp.r, symbolInk(hex), 1);
+    }
   }
 
   private jodiOf(color: number) {
@@ -814,19 +843,13 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   private makeShooter(s: Shooter): ShooterView {
     const r = this.discR();
-    const hex = this.level.palette[s.color];
     const disc = this.add.graphics();
     disc.fillStyle(0x000000, 0.12).fillCircle(0, 3, r);
     disc.fillStyle(0xffffff, 1).fillCircle(0, 0, r);
     disc.lineStyle(3, THEME.trackEdge, 1).strokeCircle(0, 0, r);
     const gg = this.add.graphics();
-    const pair = this.jodiOf(s.color);
     const scale = (r / 36) * 0.6;
-    drawPichkari(gg, 0, 0, scale, hex, pair ? [this.level.palette[pair.a], this.level.palette[pair.b]] : undefined);
-    if (load().settings.symbols) {
-      const sp = pichkariSymbolAt(0, 0, scale);
-      drawSymbol(gg, MASTER_PALETTE[this.keys[s.color]].symbol, sp.x, sp.y, sp.r, symbolInk(hex), 1);
-    }
+    this.drawGun(gg, 0, scale, s.toli ? s.toli[0] : s.color, s.toli, s.fired ?? 0);
     const gun = this.add.container(0, 0, [gg]);
     const b = badge(this, r * 0.78, -r * 0.78, s.shots, Math.round(r));
     const c = this.add.container(0, 0, [disc, gun, b]).setDepth(10);
@@ -835,7 +858,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     gun.setRotation(this.posAngle(s.pos));
     c.setScale(0.3);
     this.tweens.add({ targets: c, scale: 1, duration: 220, ease: 'Back.Out' });
-    return { c, gun, badge: b, from: s.pos, to: s.pos };
+    return { c, gun, gg, badge: b, from: s.pos, to: s.pos };
   }
 
   private syncShooters(): void {
@@ -874,6 +897,11 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
           this.splashTo(e.fromPos, e.y * this.level.width + e.x, e.color);
           const v = this.shooters.get(e.uid);
           const s = this.game2.track.find((t) => t.uid === e.uid);
+          if (v && s?.toli) {
+            // A toli pichkari moves its ring to the next colour.
+            v.gg.clear();
+            this.drawGun(v.gg, 0, (this.discR() / 36) * 0.6, s.toli[0], s.toli, s.fired ?? 0);
+          }
           if (v) {
             setBadge(v.badge, s ? s.shots : 0);
             this.tweens.add({ targets: v.badge, scale: 1.25, duration: 60, yoyo: true });
