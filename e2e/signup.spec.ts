@@ -58,7 +58,7 @@ test('asks to sign up after the 5th picture, signs in, then deletes the account'
   const signIn = calls.find((c) => c.path === '/api/auth/google');
   expect(signIn).toBeTruthy();
   // After the sheet closes, the next level starts; sign-up is not asked again.
-  // The sheet closes 1.2 s later on the game clock, which runs slow on CPU-only runners.
+  // The sheet closes as soon as sign-in succeeds; the wait allows for a slow game clock on CPU-only runners.
   await waitForPlay(page, 'level 6 to start', 's.levelIndex === 5', 30_000, errors);
   // The confirmation shows as a toast on the next level.
   await waitForPlay(page, 'the "Saved!" toast', "s.children.list.some((o) => o.type === 'Text' && o.visible && o.text.startsWith('Saved!'))", 10_000, errors);
