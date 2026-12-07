@@ -4,6 +4,10 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Level editor (developer tool)
+- `editor.html` (served by `npm run dev`, not part of the production build): draw a picture with the game's palette, set track spaces, lanes and pichkari sizes, and check it with the solver. It reports whether the level can be won, how many random players lose, and writes a ready-to-paste `src/levels/pictures.ts` entry.
+- **Play-test** opens the real game on that level (`index.html?editor=1`); nothing is saved to progress.
+
 ### Vibration and calmer motion
 - Phones that can vibrate give a short buzz when a pichkari goes on, when the track is full, and on a win or a stuck level. A new Vibration switch in Settings turns it off (it only shows where the device can vibrate).
 - If your device asks for reduced motion, pixels no longer pop and the win ripple and splash particles are skipped.
