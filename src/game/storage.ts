@@ -11,7 +11,7 @@ export interface SaveData {
   tips: Record<string, true>;
   /** Water balloons in hand (booster). */
   balloons: number;
-  settings: { sound: boolean; symbols: boolean; speed: Speed; lang: Lang; relax: boolean; vibration: boolean };
+  settings: { sound: boolean; music: boolean; symbols: boolean; speed: Speed; lang: Lang; relax: boolean; vibration: boolean };
 }
 
 const KEY = 'holiflow.save.v1';
@@ -31,7 +31,7 @@ function defaults(): SaveData {
     tips: {},
     balloons: BALLOON_START,
     daily: { lastDay: 0, streak: 0, best: 0, tokens: 0, results: {} },
-    settings: { sound: true, symbols: false, speed: 'normal', lang: hindi ? 'hi' : 'en', relax: false, vibration: true },
+    settings: { sound: true, music: true, symbols: false, speed: 'normal', lang: hindi ? 'hi' : 'en', relax: false, vibration: true },
   };
 }
 
