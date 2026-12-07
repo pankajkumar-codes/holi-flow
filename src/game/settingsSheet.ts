@@ -6,6 +6,7 @@ import { H, THEME, W, button, text } from './theme';
 import { deleteMyData } from './api';
 import { account, signInAvailable, signOut } from './account';
 import { openSignup } from './signupSheet';
+import { buzz, canVibrate } from './feel';
 
 /** Bottom sheet with every setting. Calls onClose(changed) when dismissed. */
 export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutorial: boolean; redraw: boolean; wiped: boolean }) => void): void {
@@ -78,21 +79,31 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
     st.speed = v as Speed;
     save();
   });
-  y += 110;
+  // Rows sit 100 apart so the optional Vibration row still fits on a phone.
+  y += 100;
   row(y, t.sound);
   toggle(y, st.sound, (v) => {
     st.sound = v;
     sfx.setSoundEnabled(v);
     save();
   });
-  y += 110;
+  if (canVibrate()) {
+    y += 100;
+    row(y, t.vibration);
+    toggle(y, st.vibration, (v) => {
+      st.vibration = v;
+      save();
+      buzz('deploy');
+    });
+  }
+  y += 100;
   row(y, t.colourblind);
   toggle(y, st.symbols, (v) => {
     st.symbols = v;
     redraw = true;
     save();
   });
-  y += 110;
+  y += 100;
   row(y, t.relax);
   items.push(text(scene, 60, y + 34, t.relaxSub, 22, THEME.softHex, '600').setOrigin(0, 0.5).setDepth(62));
   toggle(y, st.relax, (v) => {

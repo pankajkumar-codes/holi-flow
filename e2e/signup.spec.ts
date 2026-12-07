@@ -69,7 +69,13 @@ test('asks to sign up after the 5th picture, signs in, then deletes the account'
   await tapLogical(656, 72); // gear
   await page.waitForTimeout(600);
   await page.screenshot({ path: `test-results/settings-account-${test.info().project.name}.png` });
-  const delY = 1044; // "Delete my account" row when sign-in is on
+  // Find the "Delete my account" row (its height depends on which settings rows show).
+  const delY: number = await page.evaluate(() => {
+    const walk = (o: any): any[] => [o, ...((o.list ?? []) as any[]).flatMap(walk)];
+    const all = (window as any).__holi.scene.getScene('play').children.list.flatMap(walk);
+    const t = all.find((o: any) => o.type === 'Text' && o.text === 'Delete my account');
+    return t.y + (t.parentContainer?.y ?? 0);
+  });
   await tapLogical(360, delY);
   await page.waitForTimeout(200);
   await tapLogical(360, delY);
