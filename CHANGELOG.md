@@ -8,6 +8,10 @@ Player-facing changes, newest first. One entry per pull request.
 - With reduce motion on, the "these squares are still left" hint in the level 1 coach now dims the squares once instead of sending a growing wave across the picture.
 - Tapping a locked chapter dims it briefly instead of shaking it.
 
+### Editor play-test hand-off is checked
+- The developer level editor's "play-test" level is now checked before the game loads it. A broken or hand-edited level is ignored and the normal game opens, instead of crashing.
+- Play-tests of editor levels no longer send analytics events, so they can't mix with real players' numbers.
+
 ### Device id kept out of board addresses
 - When the game loads a leaderboard, it now sends its anonymous device id in a request header instead of in the web address, so the id no longer shows up in server logs, browser history or caches. The board looks and works the same.
 - The server still accepts the old address form for a while, so copies of the game cached before this change keep marking "you" on the board.
