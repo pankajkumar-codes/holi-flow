@@ -7,7 +7,7 @@ import { MASTER_PALETTE } from '../core/palette';
 import { spotAt } from '../core/track';
 import { LEVELS, levelName } from './levels';
 import { STRINGS, type Strings } from './strings';
-import { openSignup, shouldAskSignup } from './signupSheet';
+import { openSignup, showSignedInToast, shouldAskSignup } from './signupSheet';
 import { load, markCompleted, markDaily, tipSeen, markTip, type Speed } from './storage';
 import { dailyLevel, liveStreak, shareText } from '../core/daily';
 import * as sfx from './audio';
@@ -105,12 +105,12 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     return this;
   }
 
-  /** Test hook: replay a solver move list in real time through the real UI path. */
   /** Test-only: run game ticks this many ms apart, so tests don't depend on runner speed. */
   private testTickMs = 0;
   /** True once the win/lose sheet is on screen (tests wait on this, not on a fixed delay). */
   endShown = false;
 
+  /** Test hook: replay a solver move list through the real UI path. */
   startAutoplay(moves: Move[], opts: { tickMs?: number } = {}): void {
     this.testTickMs = opts.tickMs ?? 0;
     // Tests drive the game directly, so switch off every coaching pause.
@@ -123,6 +123,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.cameras.main.setBackgroundColor(THEME.bg);
     this.layoutBoard();
     this.drawTopBar();
+    showSignedInToast(this);
     this.slotLayer = this.add.container(0, 0);
     this.drawMixLegend();
     this.queueY = this.legendBox ? 1110 : 1080;
