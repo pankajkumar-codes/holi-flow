@@ -3,6 +3,7 @@
  * the anonymous device id plus an optional nickname. Only shown when a backend is set.
  */
 import { call, deviceId, online } from './api';
+import { nicknameBlocked } from '../core/nickname';
 
 const KEY = 'holiflow.social';
 
@@ -18,6 +19,8 @@ export interface BoardRow {
   ticks: number;
   /** True on this device's own row (the server compares device ids; they never come back). */
   me?: boolean;
+  /** Handle for reporting this name (named rows other than your own). */
+  rid?: string;
 }
 
 const CODE = /^[A-Z0-9]{6}$/;
@@ -49,9 +52,11 @@ export function cleanNickname(raw: string): string {
  * Saves the nickname here and on the server, so boards show it straight away (not only
  * after the next Daily result). `saved` settles once the server has it (or is unreachable).
  */
-export function setNickname(raw: string): { nickname: string; saved: Promise<unknown> } {
+export function setNickname(raw: string): { nickname: string; saved: Promise<unknown>; blocked?: boolean } {
   const s = social();
   const next = cleanNickname(raw);
+  // Same blocklist as the server: say so now instead of saving a name nobody will see.
+  if (nicknameBlocked(next)) return { nickname: s.nickname, saved: Promise.resolve(), blocked: true };
   if (next === s.nickname) return { nickname: next, saved: Promise.resolve() };
   s.nickname = next;
   saveSocial(s);
@@ -93,6 +98,12 @@ export async function fetchBoard(day: number, group?: string): Promise<BoardRow[
   const q = `?${p}`;
   const r = await call<{ rows: BoardRow[] }>('GET', `/api/daily/${day}/board${q}`);
   return r ? r.rows : null;
+}
+
+/** Reports a name on a board. Resolves to whether the report went through. */
+export async function reportName(day: number, rid: string, group?: string): Promise<boolean> {
+  const r = await call<{ reported: boolean }>('POST', `/api/daily/${day}/report`, { deviceId: deviceId(), rid, ...(group ? { group } : {}) });
+  return !!r?.reported;
 }
 
 /** The invite link for a mohalla: this page with ?mohalla=CODE. */
