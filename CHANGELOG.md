@@ -9,9 +9,58 @@ Player-facing changes, newest first. One entry per pull request.
 - A small flag next to other players' names on the board lets you report a name. After 3 players who finished that day's picture report it, the name is hidden (shown as "Player") and can't be used again by that player. The owner can review hidden names (see DEPLOY.md).
 - The privacy page now explains nicknames, the boards and reports.
 
+### Colour-blind checks
+- New automated check that every pair of colours stays clearly different under protanopia, deuteranopia and tritanopia simulations (Machado 2009, CIEDE2000): at least 9 apart (CIEDE2000) across the whole palette, within every level and in the next 400 Daily Rangs. Everything passes today. The closest pair is magenta vs orange for tritanopia (9.2), which appears in some Daily pictures; in the 100 main levels the closest is saffron vs turmeric for deuteranopia (10.5).
+- QA preview: open the game with `?cvd=protan`, `?cvd=deutan` or `?cvd=tritan` to see the whole screen as a player with that colour vision would. It is left on in every build on purpose, so designers, QA and players can check any screen; it does nothing without the parameter.
+
+### Rain drums
+- New mechanic from level 56: rain drum squares need two coats, first the colour they show, then the colour of their dot. The base coat uses a shot but the square still blocks the line until its final coat lands.
+- Drum squares have a double frame and a dot in their final colour. After the base coat they fill with the base colour, and the marks go when the final coat lands. Colour-blind symbols show the colour needed next.
+- 12 levels (57, 63, 66 ... 99, every third non-breather level from 56) now have drums; every other level is unchanged and all are solver-proven winnable. Best times saved on those 12 levels were set on the old puzzle.
+- A one-time tip points at the first drum.
+
+### Toli pichkari
+- New mechanic from level 41: the toli (group) pichkari carries three colours and fires them in a fixed order, one shot each, then starts over. Its reservoir is drawn in three stripes with a ring on the colour that fires next; on the track-spaces bar it shows as a three-colour wedge. Colour-blind symbols appear on each stripe.
+- 15 levels (41, 44, 47 ... 98, every third non-breather level) now have one toli; every other level is unchanged. All are solver-proven winnable. Best times saved on those 15 levels were set on the old puzzle, so a new run may not beat them.
+- A one-time tip explains it the first time a toli reaches the front of a lane.
+
+### Install as an app, play offline
+- Holi Flow can be installed to the home screen (web app manifest with icons, portrait, full screen). Settings shows an "Install app" button when the browser offers it; on iPhone Safari it shows the Share > Add to Home Screen steps instead.
+- After the first visit the whole game plays with no network: the build writes `sw.js`, which caches every built file. Any change to any file gives a new cache version, and page loads try the network first (falling back to the cached copy after 3 s) so updates show up right away. Not registered inside game-portal iframes. The leaderboard API and analytics are not cached.
+- Icons are drawn by `python3 scripts/make-icons.py`.
+
+### Festival seasons
+- Limited-time picture packs: Pongal (10-20 Jan), Holi (a week before to 3 days after Holi) and Eid (3 days before to 4 days after Eid al-Fitr), Onam (10 days before to 3 days after Thiruvonam), Diwali (a week before to 5 days after Lakshmi Puja), all four from date tables for 2026-2030, and Christmas (1 Dec-6 Jan), dates in IST. Three original pictures each (18 in all), every one proven winnable.
+- While a season is on, the home tagline becomes a pill ("Christmas special: 3 new pictures") that opens the pack. Finished festival pictures stay finished after the season, and don't count toward the sign-up asks.
+- `npm run festivals` rebuilds `src/levels/festivals.json` from `src/levels/festivalPictures.ts`.
+
 ### Mohalla boards (friends leaderboard)
 - After the Daily Rang, **Today's board** shows the fastest times in the world, and on a tab for each mohalla you belong to.
 - **Start a mohalla with friends** makes a 6-letter code; **Invite** shares a link (or copies it). Opening the link joins the mohalla and shows its board. No account needed: an anonymous device id plus an optional nickname you type on the board.
 - A nickname you type shows on the board straight away, and **Leave** takes you off that mohalla's board for everyone. Your own row is marked by the server (device ids never come back).
 - Hindi nicknames now keep their vowel signs (the server used to strip them).
 - Only appears once the game has its backend (VITE_API_URL); offline builds look the same as before.
+
+### Level editor (developer tool)
+- `editor.html` (served by `npm run dev`, not part of the production build): draw a picture with the game's palette, set track spaces, lanes and pichkari sizes, and check it with the solver. It reports whether the level can be won, how many random players lose, and writes a ready-to-paste `src/levels/pictures.ts` entry.
+- **Play-test** opens the real game on that level (`index.html?editor=1`); nothing is saved to progress.
+
+### Vibration and calmer motion
+- Phones that can vibrate give a short buzz when a pichkari goes on, when the track is full, and on a win or a stuck level. A new Vibration switch in Settings turns it off (it only shows where the device can vibrate).
+- If your device asks for reduced motion, pixels no longer pop and the win ripple and splash particles are skipped.
+
+### Keyboard controls
+- On computers, keys 1-9 send the front pichkari of each lane (a small number shows on each card), Space or Enter continues a tip or presses the main button on the win/stuck sheet, R plays again, H shows a hint, Esc goes back.
+- The hint under the queue reads "Click, or press 1-N" on devices without a touch screen.
+
+### Undo last pichkari
+- The "Stuck!" sheet now offers **Undo last** next to **Try again**. It rewinds to the moment before your last pichkari went on, keeps everything you had painted, and waits for your next tap so you can pick a different one.
+- Normal levels only. The Daily Rang has no Undo, so every leaderboard run is a clean one.
+- New analytics events `undo_used` and `undo_failed`; an undo restart does not count as a new `level_start`.
+
+### Water balloons
+- New booster from level 6: tap the balloon next to the back button, then tap the picture. It paints every pixel of that colour in the 3x3 around where it lands (and bursts gulaal there).
+- Shot counts stay exact: the same number of shots of that colour come out of the queue (back of the lanes first, then from pichkaris on the track).
+- You start with 3 and earn one for every 3rd new picture, up to 9. Not available on the Daily Rang, so the leaderboard stays fair.
+- **Undo last** works with balloons too: undoing a throw takes the paint back and returns the balloon; undoing a later pichkari keeps the balloon's paint.
+- One-time tip the first time balloons appear. New analytics event `balloon_used`.

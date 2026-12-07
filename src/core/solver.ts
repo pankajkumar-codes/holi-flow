@@ -2,10 +2,14 @@ import { Game } from './engine';
 import type { LevelData } from './types';
 import { mulberry32 } from './rng';
 
-/** A recorded move: deploy from `lane` when the game reaches `tick`. */
+/**
+ * A recorded move: deploy from `lane` when the game reaches `tick`. A water balloon is
+ * logged as lane -1 with the `cell` it landed on (normal levels only, never the Daily).
+ */
 export interface Move {
   tick: number;
   lane: number;
+  cell?: number;
 }
 
 export interface SolveResult {
@@ -77,7 +81,7 @@ export function solve(level: LevelData, maxNodes = 200_000): SolveResult {
         const f = g.lanes[o.i][0];
         return arr.findIndex((p) => {
           const q = g.lanes[p.i][0];
-          return q.color === f.color && q.shots === f.shots && g.lanes[p.i].length === g.lanes[o.i].length;
+          return q.color === f.color && q.shots === f.shots && String(q.toli) === String(f.toli) && g.lanes[p.i].length === g.lanes[o.i].length;
         }) === idx;
       })
       .sort((a, b) => b.s - a.s);

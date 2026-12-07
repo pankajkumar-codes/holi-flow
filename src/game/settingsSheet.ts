@@ -6,6 +6,8 @@ import { H, THEME, W, button, text } from './theme';
 import { deleteMyData } from './api';
 import { account, signInAvailable, signOut } from './account';
 import { openSignup } from './signupSheet';
+import { buzz, canVibrate } from './feel';
+import { installOffer, promptInstall } from './install';
 
 /** Bottom sheet with every setting. Calls onClose(changed) when dismissed. */
 export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutorial: boolean; redraw: boolean; wiped: boolean }) => void): void {
@@ -78,21 +80,31 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
     st.speed = v as Speed;
     save();
   });
-  y += 110;
+  // Rows sit 100 apart so the optional Vibration row still fits on a phone.
+  y += 100;
   row(y, t.sound);
   toggle(y, st.sound, (v) => {
     st.sound = v;
     sfx.setSoundEnabled(v);
     save();
   });
-  y += 110;
+  if (canVibrate()) {
+    y += 100;
+    row(y, t.vibration);
+    toggle(y, st.vibration, (v) => {
+      st.vibration = v;
+      save();
+      buzz('deploy');
+    });
+  }
+  y += 100;
   row(y, t.colourblind);
   toggle(y, st.symbols, (v) => {
     st.symbols = v;
     redraw = true;
     save();
   });
-  y += 110;
+  y += 100;
   row(y, t.relax);
   items.push(text(scene, 60, y + 34, t.relaxSub, 22, THEME.softHex, '600').setOrigin(0, 0.5).setDepth(62));
   toggle(y, st.relax, (v) => {
@@ -125,17 +137,46 @@ export function openSettings(scene: Phaser.Scene, onClose: (opts: { replayTutori
     }
   }
   y += 116;
-  const how = button(scene, W / 2 - 135, y, 250, 80, t.howToPlay, () => {
+  // Install shows only where it can work: a browser prompt, or the iPhone Share steps.
+  const offer = installOffer();
+  const bw = offer ? 200 : 250;
+  const bx = offer ? 215 : 135;
+  const how = button(scene, W / 2 - bx, y, bw, 80, t.howToPlay, () => {
     resetTutorial();
     replayTutorial = true;
     close();
-  }, { fill: THEME.cardSunk, color: THEME.inkHex, size: 26 });
-  const priv = button(scene, W / 2 + 135, y, 250, 80, t.privacy, () => {
+  }, { fill: THEME.cardSunk, color: THEME.inkHex, size: offer ? 22 : 26 });
+  const priv = button(scene, offer ? W / 2 : W / 2 + bx, y, bw, 80, t.privacy, () => {
     window.open('./privacy.html', '_blank', 'noopener');
-  }, { fill: THEME.cardSunk, color: THEME.inkHex, size: 26 });
+  }, { fill: THEME.cardSunk, color: THEME.inkHex, size: offer ? 22 : 26 });
   how.setDepth(62);
   priv.setDepth(62);
   items.push(how, priv);
+  if (offer) {
+    // The message shows as a card over the button row for a few seconds, so it fits
+    // however many settings rows sit above.
+    const rowY = y;
+    const note = (msg: string) => {
+      const label = text(scene, 0, 0, msg, 22, THEME.brandDarkHex, '700').setWordWrapWidth(W - 140).setAlign('center');
+      const h = Math.max(88, label.height + 32);
+      const bg = scene.add.graphics();
+      bg.fillStyle(0xfff6c8, 1).fillRoundedRect(-(W - 80) / 2, -h / 2, W - 80, h, 28);
+      bg.lineStyle(3, THEME.accent, 1).strokeRoundedRect(-(W - 80) / 2, -h / 2, W - 80, h, 28);
+      const card = scene.add.container(W / 2, rowY, [bg, label]).setDepth(66).setName('installNote');
+      all.add(card);
+      scene.tweens.add({ targets: card, alpha: 0, delay: 5000, duration: 300, onComplete: () => card.destroy() });
+    };
+    const inst = button(scene, W / 2 + bx, y, bw, 80, t.installApp, async () => {
+      if (offer === 'ios') {
+        note(t.installIos);
+        return;
+      }
+      if (await promptInstall()) note(t.installed);
+      inst.setVisible(false);
+    }, { fill: THEME.accent, color: '#ffffff', size: 22 });
+    inst.setDepth(62).setName('install');
+    items.push(inst);
+  }
   // Delete needs a second tap to confirm (no browser dialogs).
   let armed = false;
   const signedIn = account();

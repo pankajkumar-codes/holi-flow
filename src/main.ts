@@ -3,8 +3,15 @@ import { ChapterScene, MenuScene } from './game/MenuScene';
 import { AlbumScene } from './game/AlbumScene';
 import { PlayScene } from './game/PlayScene';
 import { BoardScene } from './game/BoardScene';
+import { FestivalScene } from './game/FestivalScene';
 import { H, THEME, W } from './game/theme';
 import { startSync } from './game/account';
+import { initInstall, registerOffline } from './game/install';
+import { applyCvdPreview } from './game/cvdPreview';
+
+initInstall();
+registerOffline();
+applyCvdPreview();
 
 const start = () => {
   startSync();
@@ -16,7 +23,7 @@ const start = () => {
     backgroundColor: THEME.bgHex,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     render: { antialias: true, roundPixels: false },
-    scene: [MenuScene, ChapterScene, AlbumScene, PlayScene, BoardScene],
+    scene: [MenuScene, ChapterScene, AlbumScene, PlayScene, BoardScene, FestivalScene],
   });
   // Handle for automated browser tests.
   (window as unknown as { __holi: Phaser.Game }).__holi = game;

@@ -36,7 +36,7 @@ test('asks to sign up after the 5th picture, signs in, then deletes the account'
     if (localStorage.getItem('seeded')) return;
     localStorage.setItem('seeded', '1');
     const completed = Object.fromEntries(ids.map((id) => [id, { bestTicks: 50, at: '' }]));
-    localStorage.setItem('holiflow.save.v1', JSON.stringify({ version: 1, completed, tips: { tut1: true, c9: true, taps3: true, block: true, full: true, last: true, stuck: true, jodi: true, cloud: true } }));
+    localStorage.setItem('holiflow.save.v1', JSON.stringify({ version: 1, completed, tips: { tut1: true, c9: true, taps3: true, block: true, full: true, last: true, stuck: true, jodi: true, cloud: true, balloon: true } }));
   }, LEVELS.slice(0, 4).map((l) => l.id));
   await page.goto('/');
   await page.waitForFunction(() => !!(window as any).__holi?.scene?.isActive);
@@ -60,6 +60,8 @@ test('asks to sign up after the 5th picture, signs in, then deletes the account'
   // After the sheet closes, the next level starts; sign-up is not asked again.
   // The sheet closes 1.2 s later on the game clock, which runs slow on CPU-only runners.
   await waitForPlay(page, 'level 6 to start', 's.levelIndex === 5', 30_000, errors);
+  // The confirmation shows as a toast on the next level.
+  await waitForPlay(page, 'the "Saved!" toast', "s.children.list.some((o) => o.type === 'Text' && o.visible && o.text.startsWith('Saved!'))", 10_000, errors);
   await expect(page.locator('#gsi')).toHaveCount(0);
 
   // Delete my account from Settings sends the session token and wipes local data.
@@ -67,7 +69,13 @@ test('asks to sign up after the 5th picture, signs in, then deletes the account'
   await tapLogical(656, 72); // gear
   await page.waitForTimeout(600);
   await page.screenshot({ path: `test-results/settings-account-${test.info().project.name}.png` });
-  const delY = 1044; // "Delete my account" row when sign-in is on
+  // Find the "Delete my account" row (its height depends on which settings rows show).
+  const delY: number = await page.evaluate(() => {
+    const walk = (o: any): any[] => [o, ...((o.list ?? []) as any[]).flatMap(walk)];
+    const all = (window as any).__holi.scene.getScene('play').children.list.flatMap(walk);
+    const t = all.find((o: any) => o.type === 'Text' && o.text === 'Delete my account');
+    return t.y + (t.parentContainer?.y ?? 0);
+  });
   await tapLogical(360, delY);
   await page.waitForTimeout(200);
   await tapLogical(360, delY);

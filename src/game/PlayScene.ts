@@ -7,8 +7,8 @@ import { MASTER_PALETTE } from '../core/palette';
 import { spotAt } from '../core/track';
 import { LEVELS, levelName } from './levels';
 import { STRINGS, type Strings } from './strings';
-import { openSignup, shouldAskSignup } from './signupSheet';
-import { load, markCompleted, markDaily, tipSeen, markTip, type Speed } from './storage';
+import { openSignup, showSignedInToast, shouldAskSignup } from './signupSheet';
+import { load, markCompleted, markDaily, tipSeen, markTip, spendBalloon, refundBalloon, BALLOON_FROM_LEVEL, type Speed } from './storage';
 import { dailyLevel, liveStreak, shareText } from '../core/daily';
 import * as sfx from './audio';
 import { drawSymbol, symbolInk } from './symbols';
@@ -16,10 +16,14 @@ import { THEME, W, button, hexToInt, hint, text } from './theme';
 import { badge, darken, drawPichkari, edgeFor, pichkariSymbolAt, setBadge } from './draw';
 import { Coach, type CoachHost } from './coach';
 import { online, submitDaily } from './api';
+import { rewindLast } from '../core/rewind';
 import { social } from './mohalla';
+import { festivalLevels } from './festivalLevels';
+import { FESTIVALS } from '../core/festivals';
 import { track } from './telemetry';
 import { platform } from '../platform';
 import { openSettings } from './settingsSheet';
+import { buzz, reducedMotion } from './feel';
 
 const TICK_MS: Record<Speed, number> = { slow: 95, normal: 60, fast: 38 };
 /** Extra slow while the guided level is teaching, so the player can watch (QA2-3). */
@@ -36,6 +40,8 @@ const LEGEND_Y = 1000;
 interface ShooterView {
   c: Phaser.GameObjects.Container;
   gun: Phaser.GameObjects.Container;
+  /** The pichkari drawing, redrawn when a toli pichkari changes colour. */
+  gg: Phaser.GameObjects.Graphics;
   badge: Phaser.GameObjects.Container;
   from: number;
   to: number;
@@ -62,27 +68,69 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   private emitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private autoplay: Move[] = [];
   private cloudViews = new Map<number, Phaser.GameObjects.Container>();
+  private drumViews = new Map<number, Phaser.GameObjects.Graphics>();
   private coach!: Coach;
   private queueY = 1090;
   private legendBox: Phaser.Geom.Rectangle | null = null;
   private chevronPhase = 0;
   private sheetOpen = false;
   private lastTap = new Map<number, number>();
+  /** Front card per lane, for keyboard taps. */
+  private laneCards: (Phaser.GameObjects.Container | null)[] = [];
+  /** Main button on the end sheet (Enter / Space presses it). */
+  private endPrimary: (() => void) | null = null;
+  private endSecondary: (() => void) | null = null;
   /** Daily Rang number when playing the daily, else 0. */
   private daily = 0;
   /** Every deploy, for server-side replay of Daily results. */
   private moveLog: Move[] = [];
+  /** Water balloon: armed means the next tap on the picture throws it. */
+  balloonArmed = false;
+  private earnedBalloon = false;
+  private balloonBtn: Phaser.GameObjects.Container | null = null;
+  /** True when this attempt was resumed with Undo. */
+  private undone = false;
+  /** After Undo the track waits for the player's next tap, so they can think. */
+  held = false;
+  /** A level from the developer editor: no progress is saved and there is no "next". */
+  private custom: LevelData | null = null;
+  /** Festival pack being played, and the picture's place in it. */
+  private festival: string | null = null;
+  private festivalIndex = 0;
 
   constructor() {
     super('play');
   }
 
-  init(data: { index?: number; daily?: number }): void {
+  init(data: { index?: number; daily?: number; festival?: string; custom?: LevelData; undo?: Move[]; relax?: boolean }): void {
     this.daily = data.daily ?? 0;
-    // The daily counts as a late level for coaching purposes.
-    this.levelIndex = this.daily ? 999 : data.index ?? 0;
-    this.level = this.daily ? dailyLevel(this.daily) : LEVELS[this.levelIndex];
-    this.game2 = new Game(this.level, { relax: load().settings.relax });
+    this.custom = data.custom ?? null;
+    this.festival = data.festival ?? null;
+    this.festivalIndex = data.index ?? 0;
+    // The daily, festival and editor levels count as late levels for coaching purposes.
+    this.levelIndex = this.daily || this.custom || this.festival ? 999 : data.index ?? 0;
+    this.level = this.custom ?? (this.festival ? festivalLevels(this.festival)[this.festivalIndex] : this.daily ? dailyLevel(this.daily) : LEVELS[this.levelIndex]);
+    // Undo keeps the rules this attempt started with, even if Relax was switched since.
+    const relax = data.undo ? !!data.relax : load().settings.relax;
+    this.game2 = new Game(this.level, { relax });
+    this.moveLog = [];
+    this.undone = false;
+    this.held = false;
+    if (data.undo?.length) {
+      // Undo last pichkari: pick up from the moment before the last deploy.
+      try {
+        const r = rewindLast(this.level, data.undo, { relax });
+        if (r) {
+          this.game2 = r.game;
+          this.moveLog = r.moves;
+          this.undone = true;
+          this.held = true;
+        }
+      } catch {
+        // Log did not fit (should not happen): fall back to a fresh start, and say so.
+        track('undo_failed', { level: this.level.id, deploys: data.undo.length });
+      }
+    }
     this.keys = paletteKeys(this.level);
     this.shooters.clear();
     this.cells = [];
@@ -93,9 +141,15 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.testTickMs = 0;
     this.endShown = false;
     this.cloudViews.clear();
+    this.drumViews.clear();
     this.legendBox = null;
     this.sheetOpen = false;
-    this.moveLog = [];
+    this.laneCards = [];
+    this.endPrimary = null;
+    this.endSecondary = null;
+    this.balloonArmed = false;
+    this.balloonBtn = null;
+    this.earnedBalloon = false;
   }
 
   get t(): Strings {
@@ -106,16 +160,16 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     return this;
   }
 
-  /** Test hook: replay a solver move list in real time through the real UI path. */
   /** Test-only: run game ticks this many ms apart, so tests don't depend on runner speed. */
   private testTickMs = 0;
   /** True once the win/lose sheet is on screen (tests wait on this, not on a fixed delay). */
   endShown = false;
 
+  /** Test hook: replay a solver move list through the real UI path. */
   startAutoplay(moves: Move[], opts: { tickMs?: number } = {}): void {
     this.testTickMs = opts.tickMs ?? 0;
     // Tests drive the game directly, so switch off every coaching pause.
-    for (const id of ['tut1', 'c9', 'block', 'full', 'last', 'stuck', 'jodi', 'cloud', 'taps3']) markTip(id);
+    for (const id of ['tut1', 'c9', 'block', 'full', 'last', 'stuck', 'jodi', 'cloud', 'toli', 'drum', 'taps3', 'balloon']) markTip(id);
     this.coach.paused = false;
     this.autoplay = [...moves];
   }
@@ -124,6 +178,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.cameras.main.setBackgroundColor(THEME.bg);
     this.layoutBoard();
     this.drawTopBar();
+    showSignedInToast(this);
     this.slotLayer = this.add.container(0, 0);
     this.drawMixLegend();
     this.queueY = this.legendBox ? 1110 : 1080;
@@ -138,15 +193,75 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.emitter.setDepth(20);
     this.renderSlots();
     this.renderLanes();
+    this.syncShootersIfNew();
     this.coach = new Coach(this);
-    this.coach.onStart();
-    track('level_start', { level: this.daily ? `daily-${this.daily}` : this.level.id });
+    if (this.undone) {
+      this.toast(this.t.undoneToast);
+      // Any tap on the board or queue carries on; the top-bar buttons do not.
+      const release = (p: Phaser.Input.Pointer) => {
+        if (p.worldY < 140) return;
+        this.held = false;
+        this.input.off('pointerdown', release);
+      };
+      this.input.on('pointerdown', release);
+    }
+    else this.coach.onStart();
+    this.bindKeys();
+    if (!this.undone) track('level_start', { level: this.daily ? `daily-${this.daily}` : this.level.id });
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      // The top bar (where the balloon button itself sits) never throws or cancels.
+      if (this.balloonArmed && !this.ended && p.worldY > 140) this.throwBalloon(p.worldX, p.worldY);
+    });
     platform().gameplayStart();
     this.events.once('shutdown', () => {
       if (!this.ended) track('level_quit', { level: this.level.id, painted: this.cells.length - this.game2.remaining });
       platform().gameplayStop();
     });
     this.cameras.main.fadeIn(160, 253, 246, 236);
+  }
+
+  // ---------- keyboard ----------
+
+  /** True on a device with a real keyboard and no touch screen: show key labels. */
+  private get keyHints(): boolean {
+    return !this.sys.game.device.input.touch;
+  }
+
+  /**
+   * Desktop and accessibility: 1-9 send the front pichkari of that lane, Space/Enter
+   * continues a tip or presses the main end-sheet button, R tries again, H shows a hint,
+   * Esc goes back.
+   */
+  private bindKeys(): void {
+    const kb = this.input.keyboard;
+    if (!kb) return;
+    kb.on('keydown', (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (this.sheetOpen) return;
+      const k = e.key;
+      if (k >= '1' && k <= '9') {
+        const lane = Number(k) - 1;
+        const card = this.laneCards[lane];
+        if (card && !this.ended) this.onLaneTap(lane, card);
+        return;
+      }
+      if (k === ' ' || k === 'Enter') {
+        e.preventDefault();
+        if (this.endShown) this.pressEnd('primary');
+        else this.coach.keyContinue();
+        return;
+      }
+      if ((k === 'r' || k === 'R') && this.endShown) this.pressEnd('secondary');
+      else if ((k === 'h' || k === 'H') && !this.ended) this.coach.showHand();
+      else if (k === 'Escape') this.leave();
+    });
+  }
+
+  /** Each end-sheet key works once, so a held or repeated key can't skip two levels. */
+  private pressEnd(which: 'primary' | 'secondary'): void {
+    const f = which === 'primary' ? this.endPrimary : this.endSecondary;
+    this.endPrimary = this.endSecondary = null;
+    f?.();
   }
 
   // ---------- CoachHost ----------
@@ -174,6 +289,10 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   cellRect(cell: number): Phaser.Geom.Rectangle {
     const r = this.cells[cell];
     return new Phaser.Geom.Rectangle(r.x - this.cs / 2, r.y - this.cs / 2, this.cs, this.cs);
+  }
+
+  balloonRect(): Phaser.Geom.Rectangle | null {
+    return this.balloonBtn ? new Phaser.Geom.Rectangle(152 - 40, 72 - 40, 80, 80) : null;
   }
 
   shooterRect(uid: number): Phaser.Geom.Rectangle | null {
@@ -243,14 +362,24 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       const cy = this.gy + Math.floor(i / width) * this.cs + this.cs / 2;
       const rect = this.add.rectangle(cx, cy, this.cs - gap, this.cs - gap, THEME.board);
       if (c >= 0) {
-        const hex = this.level.palette[c];
-        rect.setFillStyle(hint(hex, 0.3));
-        rect.setStrokeStyle(2, edgeFor(hex), 0.8);
+        // A rain drum shows the colour it needs next (its base coat first).
+        const hex = this.level.palette[this.game2.painted[i] ? c : this.game2.wantAt(i)];
+        if (this.game2.painted[i]) {
+          rect.setFillStyle(hexToInt(hex));
+          rect.setStrokeStyle(2, edgeFor(hex), 1);
+        } else {
+          rect.setFillStyle(hint(hex, 0.3));
+          rect.setStrokeStyle(2, edgeFor(hex), 0.8);
+          // A drum that already has its base coat (e.g. after Undo) shows the base solid.
+          const base = this.level.drums?.find((d) => d.cell === i);
+          if (base && !this.game2.needsBase[i]) rect.setFillStyle(hexToInt(this.level.palette[base.base]));
+        }
       }
       this.cells.push(rect);
     });
     this.symbolLayer = this.add.graphics();
     this.drawSymbols();
+    this.drawDrums();
     this.drawClouds();
   }
 
@@ -259,15 +388,39 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     if (!load().settings.symbols) return;
     this.level.pixels.forEach((c, i) => {
       if (c < 0) return;
-      const hex = this.level.palette[c];
-      const sym = MASTER_PALETTE[this.keys[c]].symbol;
       const painted = !!this.game2.painted[i];
+      // An unpainted rain drum shows the colour it needs next (its base coat first).
+      const want = painted ? c : this.game2.wantAt(i);
+      const hex = this.level.palette[want];
+      const sym = MASTER_PALETTE[this.keys[want]].symbol;
       drawSymbol(this.symbolLayer, sym, this.cells[i].x, this.cells[i].y, this.cs * 0.3, painted ? symbolInk(hex) : hexToInt(hex), painted ? 0.9 : 0.6);
     });
   }
 
+  /**
+   * Rain drums: a double white frame (two coats) and a dot of the final colour. After the
+   * base coat the cell fills with the base colour and the dot stays until the final coat.
+   */
+  private drawDrums(): void {
+    for (const d of this.level.drums ?? []) {
+      if (this.game2.painted[d.cell]) continue;
+      const r = this.cells[d.cell];
+      const cs = this.cs;
+      const g = this.add.graphics().setDepth(4);
+      g.lineStyle(Math.max(1.5, cs * 0.07), 0xffffff, 0.95).strokeRect(r.x - cs * 0.36, r.y - cs * 0.36, cs * 0.72, cs * 0.72);
+      g.lineStyle(Math.max(1, cs * 0.05), THEME.ink, 0.55).strokeRect(r.x - cs * 0.26, r.y - cs * 0.26, cs * 0.52, cs * 0.52);
+      const finHex = this.level.palette[this.level.pixels[d.cell]];
+      const fin = hexToInt(finHex);
+      // Dark edge (not white) so light final colours like rice-white still show.
+      g.fillStyle(edgeFor(finHex), 1).fillCircle(r.x + cs * 0.24, r.y - cs * 0.24, cs * 0.17);
+      g.fillStyle(fin, 1).fillCircle(r.x + cs * 0.24, r.y - cs * 0.24, cs * 0.12);
+      this.drumViews.set(d.cell, g);
+    }
+  }
+
   private drawClouds(): void {
     for (const cell of this.level.clouds ?? []) {
+      if (!this.game2.clouded[cell]) continue;
       const r = this.cells[cell];
       const g = this.add.graphics();
       const cs = this.cs;
@@ -402,9 +555,11 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       text(this, W / 2, 52, this.t.dailySub, 22, THEME.softHex, '600');
       text(this, W / 2, 92, `${this.t.daily} #${this.daily}`, 38, THEME.inkHex, '700');
     } else {
-      text(this, W / 2, 52, `${this.t.level} ${this.levelIndex + 1}`, 24, THEME.softHex, '600');
-      text(this, W / 2, 92, levelName(this.level, load().settings.lang), 38, THEME.inkHex, '700');
+      const fest = this.festival ? FESTIVALS.find((f) => f.id === this.festival) : null;
+      text(this, W / 2, 52, this.custom ? 'Editor play-test' : fest ? fest.name[load().settings.lang] : `${this.t.level} ${this.levelIndex + 1}`, 24, THEME.softHex, '600');
+      text(this, W / 2, 92, this.custom ? this.level.name : levelName(this.level, load().settings.lang), 38, THEME.inkHex, '700');
     }
+    if (this.balloonsAllowed) this.drawBalloonButton();
     this.iconButton(568, 72, 'hint', () => {
       track('hint_used', { level: this.level.id });
       this.coach.showHand();
@@ -420,6 +575,110 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
         // Speed and sound apply live; the level carries on.
       });
     });
+  }
+
+  // ---------- water balloon ----------
+
+  /** Balloons are for normal levels after the basics; never on the Daily (fair leaderboard). */
+  private get balloonsAllowed(): boolean {
+    return !this.daily && !this.custom && this.levelIndex >= BALLOON_FROM_LEVEL;
+  }
+
+  private drawBalloonButton(): void {
+    this.balloonBtn?.destroy();
+    const n = load().balloons;
+    const x = 152;
+    const y = 72;
+    const g = this.add.graphics();
+    g.fillStyle(THEME.lip, 1).fillCircle(0, 4, 32);
+    g.fillStyle(this.balloonArmed ? 0xffe3f1 : 0xffffff, 1).fillCircle(0, 0, 32);
+    if (this.balloonArmed) g.lineStyle(4, THEME.accent, 1).strokeCircle(0, 0, 32);
+    // Balloon: round body, small knot, curly string, shine.
+    const col = n > 0 ? THEME.accent : THEME.trackEdge;
+    g.fillStyle(col, 1).fillEllipse(0, -4, 26, 30);
+    g.fillTriangle(-4, 13, 4, 13, 0, 8);
+    g.lineStyle(2, THEME.ink, 0.7).beginPath();
+    g.moveTo(0, 13);
+    g.lineTo(-3, 18);
+    g.lineTo(2, 22);
+    g.strokePath();
+    g.fillStyle(0xffffff, 0.7).fillEllipse(-5, -10, 6, 9);
+    const b = badge(this, 22, -22, n, 30);
+    const c = this.add.container(x, y, [g, b]).setSize(88, 88).setInteractive({ useHandCursor: true }).setDepth(25);
+    c.on('pointerdown', () => {
+      this.tweens.add({ targets: c, y: y + 3, duration: 60, yoyo: true });
+      this.toggleBalloon();
+    });
+    this.balloonBtn = c;
+  }
+
+  private toggleBalloon(): void {
+    if (this.ended || this.sheetOpen || this.coach.paused) return;
+    if (load().balloons <= 0) {
+      this.toast(this.t.balloonNone);
+      return;
+    }
+    this.balloonArmed = !this.balloonArmed;
+    if (this.balloonArmed) this.toast(this.t.balloonAim);
+    this.drawBalloonButton();
+  }
+
+  /** The picture cell under a screen point, or -1. */
+  private cellAt(x: number, y: number): number {
+    const cx = Math.floor((x - this.gx) / this.cs);
+    const cy = Math.floor((y - this.gy) / this.cs);
+    if (cx < 0 || cy < 0 || cx >= this.level.width || cy >= this.level.height) return -1;
+    return cy * this.level.width + cx;
+  }
+
+  /** Throw the armed balloon at the tapped cell. Returns true if the tap was used. */
+  private throwBalloon(x: number, y: number): boolean {
+    if (!this.balloonArmed) return false;
+    const cell = this.cellAt(x, y);
+    const cells = cell >= 0 ? this.game2.balloonCells(cell) : [];
+    if (!cells.length) {
+      // Missed the picture (or a painted pixel): put the balloon away again. An uncoated rain
+      // drum looks paintable, so say why nothing happened (the balloon is not spent).
+      if (cell >= 0 && this.game2.needsBase[cell]) this.toast(this.t.balloonDrum);
+      this.balloonArmed = false;
+      this.drawBalloonButton();
+      return cell >= 0;
+    }
+    if (!spendBalloon()) return false;
+    this.balloonArmed = false;
+    // Logged with the taps so Undo can replay (or take back) the throw.
+    this.moveLog.push({ tick: this.game2.tick, lane: -1, cell });
+    track('balloon_used', { level: this.level.id, cells: cells.length });
+    this.handleEvents(this.game2.balloon(cell));
+    this.renderLanes();
+    this.renderSlots();
+    this.drawBalloonButton();
+    return true;
+  }
+
+  /** Splash a balloon's cells from its centre. */
+  private burstBalloon(center: number, cells: number[], color: number): void {
+    const hex = this.level.palette[color];
+    const col = hexToInt(hex);
+    const c = this.cells[center];
+    sfx.splash(0.7);
+    const ring = this.add.circle(c.x, c.y, this.cs * 0.5, col, 0.35).setDepth(15);
+    this.tweens.add({ targets: ring, scale: 3.4, alpha: 0, duration: 260, ease: 'Quad.Out', onComplete: () => ring.destroy() });
+    for (const i of cells) {
+      const r = this.cells[i];
+      r.setFillStyle(col);
+      r.setStrokeStyle(2, edgeFor(hex), 1);
+      r.setScale(0.6);
+      this.tweens.add({ targets: r, scale: 1, duration: 240, ease: 'Back.Out' });
+      this.emitter.setParticleTint(col);
+      this.emitter.explode(5, r.x, r.y);
+    }
+    if (load().settings.symbols) this.drawSymbols();
+    // Shot badges on the track may have dropped.
+    for (const s of this.game2.track) {
+      const v = this.shooters.get(s.uid);
+      if (v) setBadge(v.badge, s.shots);
+    }
   }
 
   // ---------- slot bar ----------
@@ -451,9 +710,16 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       const s = g.track[i];
       if (s) {
         const hex = this.level.palette[s.color];
-        gr.fillStyle(hexToInt(hex), 1).fillCircle(cx, SLOT_Y, r);
+        if (s.toli) {
+          // Toli: one wedge per colour, so it reads as a group pichkari.
+          const n = s.toli.length;
+          s.toli.forEach((c, k) => {
+            const a0 = -Math.PI / 2 + (k * 2 * Math.PI) / n;
+            gr.fillStyle(hexToInt(this.level.palette[c]), 1).slice(cx, SLOT_Y, r, a0, a0 + (2 * Math.PI) / n, false).fillPath();
+          });
+        } else gr.fillStyle(hexToInt(hex), 1).fillCircle(cx, SLOT_Y, r);
         gr.lineStyle(3, full ? THEME.warn : darken(hexToInt(hex), 0.2), 1).strokeCircle(cx, SLOT_Y, r);
-        if (load().settings.symbols) drawSymbol(gr, MASTER_PALETTE[this.keys[s.color]].symbol, cx, SLOT_Y, 13, symbolInk(hex), 1);
+        if (load().settings.symbols && !s.toli) drawSymbol(gr, MASTER_PALETTE[this.keys[s.color]].symbol, cx, SLOT_Y, 13, symbolInk(hex), 1);
       } else {
         // dashed empty socket
         gr.lineStyle(3, THEME.trackEdge, 1);
@@ -478,6 +744,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   private renderLanes(): void {
     this.laneLayer.removeAll(true);
+    this.laneCards = [];
     const lanes = this.game2.lanes;
     const y = this.queueY;
     for (let li = 0; li < this.level.lanes.length; li++) {
@@ -498,13 +765,25 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       }
       const front = this.pichkariCard(cx, y, w, 170, lane[0], true);
       this.laneLayer.add(front);
+      this.laneCards[li] = front;
+      if (this.keyHints && li < 9) {
+        // Key number in the card's top-left corner (desktop only).
+        const kg = this.add.graphics();
+        kg.fillStyle(THEME.cardSunk, 1).fillRoundedRect(-18, -18, 36, 36, 10);
+        kg.lineStyle(2, THEME.trackEdge, 1).strokeRoundedRect(-18, -18, 36, 36, 10);
+        const kc = this.add.container(cx - w / 2 + 28, y - 85 + 28, [kg, text(this, 0, -1, `${li + 1}`, 22, THEME.inkHex, '800')]);
+        this.laneLayer.add(kc);
+      }
       if (lane.length > 2) this.laneLayer.add(text(this, cx, y + 132, `+${lane.length - 2}`, 22, THEME.softHex, '700'));
       const zone = this.add.zone(cx, y, w, 170).setInteractive({ useHandCursor: true });
       zone.on('pointerdown', () => this.onLaneTap(li, front));
       this.laneLayer.add(zone);
     }
     const taps = load().tips.taps3 ? 3 : this.game2.deploys;
-    if (taps < 3) this.laneLayer.add(text(this, W / 2, y + 160, this.t.tapToPlace, 24, THEME.softHex, '700'));
+    if (taps < 3) {
+      const msg = this.keyHints ? this.t.clickOrPress.replace('{n}', `${Math.min(9, this.level.lanes.length)}`) : this.t.tapToPlace;
+      this.laneLayer.add(text(this, W / 2, y + 160, msg, 24, THEME.softHex, '700'));
+    }
   }
 
   private pichkariCard(x: number, y: number, w: number, h: number, p: PichkariSpec, front: boolean): Phaser.GameObjects.Container {
@@ -513,18 +792,38 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     g.fillStyle(THEME.lip, 1).fillRoundedRect(-w / 2, -h / 2 + 6, w, h, 32);
     g.fillStyle(front ? 0xffffff : THEME.cardSunk, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 32);
     if (front) g.lineStyle(3, edgeFor(hex), 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 32);
-    const pair = this.jodiOf(p.color);
     const scale = front ? Math.min(1.12, (w - 30) / 104) : 0.9;
     const gy = front ? 6 : 10;
-    drawPichkari(g, 0, gy, scale, hex, pair ? [this.level.palette[pair.a], this.level.palette[pair.b]] : undefined);
-    if (load().settings.symbols) {
-      const sp = pichkariSymbolAt(0, gy, scale);
-      drawSymbol(g, MASTER_PALETTE[this.keys[p.color]].symbol, sp.x, sp.y, sp.r, symbolInk(hex), 1);
-    }
+    this.drawGun(g, gy, scale, p.color, p.toli, 0);
     const items: Phaser.GameObjects.GameObject[] = [g];
     if (front) items.push(badge(this, w / 2 - 28, -h / 2 + 28, p.shots, 44));
     else items.push(text(this, 0, h / 2 - 22, `${p.shots}`, 24, THEME.inkHex, '700'));
     return this.add.container(x, y, items);
+  }
+
+  /** A pichkari with its stripes and colour-blind symbols: plain, jodi, or toli (next stripe ringed). */
+  private drawGun(g: Phaser.GameObjects.Graphics, gy: number, scale: number, color: number, toli?: number[], fired = 0): void {
+    const hex = this.level.palette[color];
+    const symbols = load().settings.symbols;
+    if (toli) {
+      const next = fired % toli.length;
+      drawPichkari(g, 0, gy, scale, hex, toli.map((c) => this.level.palette[c]), next);
+      if (symbols) {
+        // Small symbols, one per stripe, so colour-blind players can read the order too.
+        const bw = 46 / toli.length;
+        toli.forEach((c, i) => {
+          const bx = (-50 + 18 + bw * i + bw / 2) * scale;
+          drawSymbol(g, MASTER_PALETTE[this.keys[c]].symbol, bx, gy - 4 * scale, 6 * scale, symbolInk(this.level.palette[c]), 1);
+        });
+      }
+      return;
+    }
+    const pair = this.jodiOf(color);
+    drawPichkari(g, 0, gy, scale, hex, pair ? [this.level.palette[pair.a], this.level.palette[pair.b]] : undefined);
+    if (symbols) {
+      const sp = pichkariSymbolAt(0, gy, scale);
+      drawSymbol(g, MASTER_PALETTE[this.keys[color]].symbol, sp.x, sp.y, sp.r, symbolInk(hex), 1);
+    }
   }
 
   private jodiOf(color: number) {
@@ -533,12 +832,18 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   private onLaneTap(lane: number, card: Phaser.GameObjects.Container): void {
     if (this.ended || this.sheetOpen || !this.coach.allowsTap(lane)) return;
+    if (this.balloonArmed) {
+      this.balloonArmed = false;
+      this.drawBalloonButton();
+    }
     // A double tap counts once (QA-2).
     const now = this.time.now;
     if (now - (this.lastTap.get(lane) ?? -1e9) < 300) return;
+    this.held = false;
     this.lastTap.set(lane, now);
     sfx.tap();
     if (this.game2.track.length >= this.game2.slots) {
+      buzz('blocked');
       this.tweens.add({ targets: card, x: card.x + 10, duration: 40, yoyo: true, repeat: 2 });
       this.tweens.add({ targets: this.slotLayer, alpha: 0.3, duration: 90, yoyo: true, repeat: 1 });
       return;
@@ -553,6 +858,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     const ev = this.game2.deploy(lane);
     if (!ev.length) return;
     this.moveLog.push({ tick, lane });
+    buzz('deploy');
     if (this.game2.deploys >= 3 && !tipSeen('taps3')) markTip('taps3');
     this.handleEvents(ev);
     this.renderLanes();
@@ -569,19 +875,13 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
 
   private makeShooter(s: Shooter): ShooterView {
     const r = this.discR();
-    const hex = this.level.palette[s.color];
     const disc = this.add.graphics();
     disc.fillStyle(0x000000, 0.12).fillCircle(0, 3, r);
     disc.fillStyle(0xffffff, 1).fillCircle(0, 0, r);
     disc.lineStyle(3, THEME.trackEdge, 1).strokeCircle(0, 0, r);
     const gg = this.add.graphics();
-    const pair = this.jodiOf(s.color);
     const scale = (r / 36) * 0.6;
-    drawPichkari(gg, 0, 0, scale, hex, pair ? [this.level.palette[pair.a], this.level.palette[pair.b]] : undefined);
-    if (load().settings.symbols) {
-      const sp = pichkariSymbolAt(0, 0, scale);
-      drawSymbol(gg, MASTER_PALETTE[this.keys[s.color]].symbol, sp.x, sp.y, sp.r, symbolInk(hex), 1);
-    }
+    this.drawGun(gg, 0, scale, s.toli ? s.toli[0] : s.color, s.toli, s.fired ?? 0);
     const gun = this.add.container(0, 0, [gg]);
     const b = badge(this, r * 0.78, -r * 0.78, s.shots, Math.round(r));
     const c = this.add.container(0, 0, [disc, gun, b]).setDepth(10);
@@ -590,7 +890,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     gun.setRotation(this.posAngle(s.pos));
     c.setScale(0.3);
     this.tweens.add({ targets: c, scale: 1, duration: 220, ease: 'Back.Out' });
-    return { c, gun, badge: b, from: s.pos, to: s.pos };
+    return { c, gun, gg, badge: b, from: s.pos, to: s.pos };
   }
 
   private syncShooters(): void {
@@ -626,9 +926,21 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     for (const e of events) {
       switch (e.type) {
         case 'hit': {
-          this.splashTo(e.fromPos, e.y * this.level.width + e.x, e.color);
+          const cell = e.y * this.level.width + e.x;
+          this.splashTo(e.fromPos, cell, e.color);
+          if (!e.base) {
+            // Final coat on a rain drum: the drum marks go.
+            const dv = this.drumViews.get(cell);
+            if (dv) this.time.delayedCall(70, () => dv.destroy());
+            this.drumViews.delete(cell);
+          }
           const v = this.shooters.get(e.uid);
           const s = this.game2.track.find((t) => t.uid === e.uid);
+          if (v && s?.toli) {
+            // A toli pichkari moves its ring to the next colour.
+            v.gg.clear();
+            this.drawGun(v.gg, 0, (this.discR() / 36) * 0.6, s.toli[0], s.toli, s.fired ?? 0);
+          }
           if (v) {
             setBadge(v.badge, s ? s.shots : 0);
             this.tweens.add({ targets: v.badge, scale: 1.25, duration: 60, yoyo: true });
@@ -636,6 +948,9 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
           this.coach.onHit();
           break;
         }
+        case 'balloon':
+          this.burstBalloon(e.cell, e.cells, e.color);
+          break;
         case 'cloud': {
           const c = this.cloudViews.get(e.cell);
           if (c) {
@@ -681,22 +996,43 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     this.time.delayedCall(70, () => {
       rect.setFillStyle(col);
       rect.setStrokeStyle(2, edgeFor(hex), 1);
-      rect.setScale(0.6);
-      this.tweens.add({ targets: rect, scale: 1, duration: 240, ease: 'Quad.Out' });
-      this.emitter.setParticleTint(col);
-      this.emitter.explode(6, rect.x, rect.y);
+      if (!reducedMotion()) {
+        rect.setScale(0.6);
+        this.tweens.add({ targets: rect, scale: 1, duration: 240, ease: 'Quad.Out' });
+        this.emitter.setParticleTint(col);
+        this.emitter.explode(6, rect.x, rect.y);
+      }
       if (load().settings.symbols) this.drawSymbols();
     });
     sfx.splash(0.85 + (color % 4) * 0.1);
   }
 
   private leave(): void {
-    if (this.daily) this.scene.start('menu');
+    if (this.festival) this.scene.start('festival', { id: this.festival });
+    else if (this.daily || this.custom) this.scene.start('menu');
     else this.scene.start('chapter', { chapter: this.level.chapter ?? 0 });
   }
 
+  /** Short message over the board that fades by itself. */
+  private toast(msg: string): void {
+    const t = text(this, W / 2, 200, msg, 26, THEME.inkHex, '700').setDepth(40);
+    const bg = this.add.graphics().setDepth(39);
+    bg.fillStyle(0xfff6c8, 1).fillRoundedRect(W / 2 - t.width / 2 - 24, 200 - 30, t.width + 48, 60, 24);
+    this.tweens.add({ targets: [t, bg], alpha: 0, delay: 3000, duration: 400, onComplete: () => (t.destroy(), bg.destroy()) });
+  }
+
+  /** Rewind to just before the last pichkari went on, and keep playing from there. */
+  private undoLast(): void {
+    if (this.daily) return; // Not on the Daily Rang: it would make undo-heavy runs rank like clean ones.
+    const last = this.moveLog[this.moveLog.length - 1];
+    // Undoing a throw gives the balloon back.
+    if (last?.lane < 0) refundBalloon();
+    track('undo_used', { level: this.level.id, deploys: this.moveLog.length, balloon: last?.lane < 0 });
+    this.scene.restart({ ...(this.custom ? { custom: this.custom } : this.festival ? { festival: this.festival, index: this.festivalIndex } : { index: this.levelIndex }), undo: [...this.moveLog], relax: this.game2.relax });
+  }
+
   private restartSame(): void {
-    this.scene.restart(this.daily ? { daily: this.daily } : { index: this.levelIndex });
+    this.scene.restart(this.custom ? { custom: this.custom } : this.festival ? { festival: this.festival, index: this.festivalIndex } : this.daily ? { daily: this.daily } : { index: this.levelIndex });
   }
 
   private onWin(): void {
@@ -707,15 +1043,17 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       void submitDaily(this.daily, this.moveLog, social().nickname).then((r) => {
         if (r) this.events.emit('daily-rank', r.rank);
       });
-    } else markCompleted(this.level.id, this.game2.tick);
+    } else if (!this.custom) this.earnedBalloon = markCompleted(this.level.id, this.game2.tick);
     track('level_win', { level: this.level.id, ticks: this.game2.tick, deploys: this.game2.deploys });
     platform().gameplayStop();
     platform().happyTime();
     sfx.bloom();
+    buzz('win');
+    const still = reducedMotion();
     const cx = this.gx + (this.level.width * this.cs) / 2;
     const cy = this.gy + (this.level.height * this.cs) / 2;
     // Wait for the last paint pop to finish, then bloom from full size (QA2-7).
-    this.time.delayedCall(330, () => {
+    if (!still) this.time.delayedCall(330, () => {
       this.cells.forEach((r, i) => {
         if (this.level.pixels[i] < 0) return;
         this.tweens.killTweensOf(r);
@@ -724,7 +1062,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
         this.tweens.add({ targets: r, scale: 1.15, duration: 120, yoyo: true, delay: d * 20 });
       });
     });
-    this.time.delayedCall(500, () => {
+    if (!still) this.time.delayedCall(500, () => {
       const pal = this.level.palette.filter((_, i) => this.level.pixels.includes(i));
       const R = (Math.max(this.level.width, this.level.height) * this.cs) / 2 + 30;
       for (let i = 0; i < 24; i++) {
@@ -741,6 +1079,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     track('level_fail', { level: this.level.id, painted: this.cells.length - this.game2.remaining });
     platform().gameplayStop();
     sfx.fail();
+    buzz('lose');
     // Grey ✕ on each stuck pichkari.
     this.shooters.forEach((v) => {
       const g = this.add.graphics();
@@ -804,18 +1143,23 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       } else {
         add(button(this, W / 2, top + 316, 520, 80, t.home, toMenu, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
       }
+      this.endPrimary = toMenu;
     } else if (won) {
       const secs = Math.round((this.game2.tick * TICK_MS.normal) / 1000);
       add(text(this, W / 2, top + 52, t.won, 52, THEME.accentHex, '800'));
       add(text(this, W / 2, top + 100, `${t.wonSub} · ${this.game2.deploys} ${t.pichkaris} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 24, THEME.softHex, '600'));
-      const hasNext = this.levelIndex + 1 < LEVELS.length;
+      if (this.earnedBalloon) add(text(this, W / 2, top + 136, t.balloonEarned, 24, THEME.brandDarkHex, '800'));
+      const hasNext = this.custom ? false : this.festival ? this.festivalIndex + 1 < festivalLevels(this.festival).length : this.levelIndex + 1 < LEVELS.length;
       // Optional sign-up ask after the 5th (and 20th) picture, before moving on.
       const thenGo = (go: () => void) => () => {
-        const ask = shouldAskSignup();
+        const ask = this.custom ? null : shouldAskSignup();
         if (ask) openSignup(this, ask, go);
         else go();
       };
-      add(button(this, W / 2, top + 200, 520, 96, hasNext ? t.next : t.menu, thenGo(() => (hasNext ? this.scene.restart({ index: this.levelIndex + 1 }) : toMenu()))));
+      const goNext = thenGo(() => (hasNext ? this.scene.restart(this.festival ? { festival: this.festival, index: this.festivalIndex + 1 } : { index: this.levelIndex + 1 }) : toMenu()));
+      add(button(this, W / 2, top + 200, 520, 96, hasNext ? t.next : t.menu, goNext));
+      this.endPrimary = goNext;
+      this.endSecondary = thenGo(() => this.restartSame());
       add(button(this, W / 2, top + 316, 520, 80, t.menu, thenGo(toMenu), { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
     } else {
       add(text(this, W / 2, top + 70, t.lost, 52, THEME.inkHex, '800'));
@@ -824,7 +1168,16 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       tg.fillStyle(0xfff6c8, 1).fillRoundedRect(80, top + 170, 560, 64, 20);
       add(tg);
       add(text(this, W / 2, top + 202, t.c10, 24, THEME.inkHex, '700'));
-      add(button(this, W / 2, top + 320, 520, 96, t.retry, () => this.restartSame()));
+      if (this.moveLog.length && !this.daily) {
+        // Undo is the gentle way back in; starting over is still one tap away.
+        add(button(this, W / 2 - 135, top + 320, 250, 96, t.undo, () => this.undoLast(), { size: 30 }));
+        add(button(this, W / 2 + 135, top + 320, 250, 96, t.retry, () => this.restartSame(), { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
+        this.endPrimary = () => this.undoLast();
+      } else {
+        add(button(this, W / 2, top + 320, 520, 96, t.retry, () => this.restartSame()));
+        this.endPrimary = () => this.restartSame();
+      }
+      this.endSecondary = () => this.restartSame();
       add(button(this, W / 2, top + 440, 520, 88, t.menu, toMenu, { fill: THEME.cardSunk, color: THEME.inkHex, size: 30 }));
     }
     const c = this.add.container(0, 0, items).setDepth(30);
@@ -850,7 +1203,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       return;
     }
     this.coach.update(time);
-    if (this.coach.paused || this.sheetOpen) {
+    if (this.coach.paused || this.sheetOpen || this.held || this.balloonArmed) {
       this.placeShooters(Math.min(1, this.acc / tickMs));
       return;
     }
