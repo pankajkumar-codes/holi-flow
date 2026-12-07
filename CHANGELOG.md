@@ -4,6 +4,9 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Tests: keyboard listeners
+- New browser test: after a level is restarted several times (as Retry and Undo do), one key press still sends exactly one pichkari. No player-facing change.
+
 ### Less motion: hint pulse and locked chapters
 - With reduce motion on, the "these squares are still left" hint in the level 1 coach now dims the squares once instead of sending a growing wave across the picture.
 - Tapping a locked chapter dims it briefly instead of shaking it.
