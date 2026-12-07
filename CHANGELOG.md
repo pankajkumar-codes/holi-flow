@@ -4,6 +4,10 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Fix: the leaderboard server can start
+- The server's entry file exported a constant, which the Cloudflare Workers runtime refuses at start-up, so the boards could not have gone live. A new entry file, `worker/src/entry.ts`, exports only the request handler, and `wrangler.toml` points at it. Found by QA-3 (QA3-1).
+- A new unit test fails if the entry file ever exports anything else, or if wrangler stops pointing at it.
+
 ### Tests: keyboard listeners
 - New browser test: after a level is restarted several times (as Retry and Undo do), one key press still sends exactly one pichkari. No player-facing change.
 
