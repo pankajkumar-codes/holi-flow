@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
-import { STRINGS } from './strings';
+import { STRINGS, type Strings } from './strings';
 import { load } from './storage';
 import * as sfx from './audio';
 import { THEME, W, text } from './theme';
-import { card, drawThumb, ensureDot } from './MenuScene';
-import { currentFestival, festivalLevels } from './festivalLevels';
-import { FESTIVALS, istDate } from '../core/festivals';
+import { card, drawThumb, ensureDot, lockIcon } from './MenuScene';
+import { currentFestival, festivalLevels, packState, today } from './festivalLevels';
+import { festivalDays } from './storage';
+import { WEEK_DAYS } from '../core/festivalWeek';
+import { FESTIVALS } from '../core/festivals';
 import { levelName } from './levels';
 
 /** A festival season's picture pack. Playable while the season is on. */
@@ -31,7 +33,7 @@ export class FestivalScene extends Phaser.Scene {
       text(this, W / 2, 400, t.festivalOver, 30, THEME.softHex, '600');
       return;
     }
-    const { y, m, d } = istDate();
+    const { y, m, d } = today();
     const live = fest.id === currentFestival()?.id;
     const until = fest.until(y, m, d);
     const date = new Date(Date.UTC(2000, until.m - 1, until.d)).toLocaleDateString(s.settings.lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -39,28 +41,79 @@ export class FestivalScene extends Phaser.Scene {
     text(this, W / 2, 122, live ? t.festivalUntil.replace('{d}', date) : t.festivalOver, 24, THEME.softHex, '600');
 
     const levels = festivalLevels(fest.id);
-    const cols = 2;
-    const tw = 300;
-    const th = 300;
-    const gap = 24;
-    const x0 = W / 2 - (cols * tw + gap) / 2;
+    const lang = s.settings.lang;
+    const days = festivalDays(fest, y, m, d);
+    const state = packState(fest, days);
+    const short = (on: { m: number; d: number }) => new Date(Date.UTC(2000, on.m - 1, on.d)).toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    // Small packs keep two big tiles a row; the Holi pack (13) uses four smaller ones.
+    const big = levels.length <= 4;
+    const cols = big ? 2 : 4;
+    const tw = big ? 300 : 152;
+    const th = big ? 300 : 186;
+    const gap = big ? 24 : 16;
+    const x0 = W / 2 - (cols * tw + (cols - 1) * gap) / 2;
+    let top = 170;
+    if (live && levels.some((l) => l.reward)) top = this.weekStrip(fest.name[lang], days.length, t) + 24;
     levels.forEach((lvl, k) => {
       const x = x0 + (k % cols) * (tw + gap);
-      const yy = 170 + Math.floor(k / cols) * (th + gap);
+      const yy = top + Math.floor(k / cols) * (th + gap);
       const isDone = !!s.completed[lvl.id];
-      const g = card(this, x, yy, tw, th, 0xffffff, !isDone && live ? THEME.accent : undefined);
-      drawThumb(g, lvl, x + tw / 2, yy + 130, 200, isDone, live || isDone ? 1 : 0.4);
-      text(this, x + tw / 2, yy + th - 40, levelName(lvl, s.settings.lang), 26, THEME.inkHex, '700');
-      if (isDone) {
-        g.fillStyle(0x30ab5f, 1).fillCircle(x + tw - 30, yy + 30, 18);
-        g.lineStyle(4, 0xffffff, 1).beginPath().moveTo(x + tw - 39, yy + 30).lineTo(x + tw - 32, yy + 37).lineTo(x + tw - 20, yy + 24).strokePath();
+      const st = state[k];
+      const playable = live && (isDone || st.open);
+      const g = card(this, x, yy, tw, th, playable || isDone ? 0xffffff : THEME.cardSunk, playable && !isDone ? THEME.accent : undefined);
+      const thumbY = yy + (big ? 130 : 78);
+      if (playable || isDone) drawThumb(g, lvl, x + tw / 2, thumbY, big ? 200 : 110, isDone, live || isDone ? 1 : 0.4);
+      else {
+        lockIcon(this, x + tw / 2, thumbY - 8);
+        if (live && !st.open) {
+          const note = st.reason === 'day' ? t.weekOpen.replace('{d}', short(st.on)) : st.daysLeft === 1 ? t.weekLockedOne : t.weekLocked.replace('{n}', `${st.daysLeft}`);
+          text(this, x + tw / 2, thumbY + 34, note, big ? 22 : 18, THEME.softHex, '700').setWordWrapWidth(tw - 20).setAlign('center');
+        }
       }
-      if (!live) return;
+      if (lvl.reward) this.rewardMark(x + 22, yy + 22);
+      if (playable || isDone) text(this, x + tw / 2, yy + th - (big ? 40 : 28), levelName(lvl, lang), big ? 26 : 19, THEME.inkHex, '700');
+      if (isDone) {
+        const cx = x + tw - (big ? 30 : 22);
+        const cy = yy + (big ? 30 : 22);
+        g.fillStyle(0x30ab5f, 1).fillCircle(cx, cy, big ? 18 : 14);
+        g.lineStyle(4, 0xffffff, 1).beginPath().moveTo(cx - 9, cy).lineTo(cx - 2, cy + 7).lineTo(cx + 10, cy - 6).strokePath();
+      }
+      if (!playable) return;
       const z = this.add.zone(x + tw / 2, yy + th / 2, tw, th).setInteractive({ useHandCursor: true });
+      z.setName(`fest-${lvl.id}`);
       z.on('pointerdown', () => {
         sfx.tap();
         this.scene.start('play', { festival: fest.id, index: k });
       });
     });
+  }
+
+  /** "Holi week": seven marks, one per day played this season. Returns the strip's bottom. */
+  private weekStrip(name: string, played: number, t: Strings): number {
+    const y = 160;
+    const g = card(this, 40, y, 640, 120, 0xfff6c8);
+    text(this, 72, y + 34, t.weekTitle.replace('{f}', name), 28, THEME.inkHex, '800').setOrigin(0, 0.5);
+    text(this, 72, y + 84, t.weekHint.replace('{w}', `${WEEK_DAYS}`), 19, THEME.softHex, '600').setOrigin(0, 0.5).setWordWrapWidth(380).setAlign('left');
+    for (let i = 0; i < WEEK_DAYS; i++) {
+      const cx = 470 + (i % 4) * 50 + (i >= 4 ? 25 : 0);
+      const cy = y + 36 + (i >= 4 ? 48 : 0);
+      const on = i < played;
+      g.fillStyle(on ? [0xe0218a, 0xf1a305, 0xffe111, 0x30ab5f, 0x5dc3ff, 0x052884, 0x8a45d9][i] : 0xffffff, 1).fillCircle(cx, cy, 18);
+      g.lineStyle(3, on ? 0xffffff : THEME.soft, 1).strokeCircle(cx, cy, 18);
+    }
+    return y + 120;
+  }
+
+  /** A gold star on the reward picture's tile. */
+  private rewardMark(x: number, y: number): void {
+    const g = this.add.graphics().setDepth(2);
+    g.fillStyle(0xf1a305, 1);
+    const pts: Phaser.Math.Vector2[] = [];
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? 6 : 14;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      pts.push(new Phaser.Math.Vector2(x + Math.cos(a) * r, y + Math.sin(a) * r));
+    }
+    g.fillPoints(pts, true);
   }
 }

@@ -1,4 +1,5 @@
 import type { Picture } from '../core/levelgen';
+import { HOLI_DRAWN } from './drawnHoli';
 
 /**
  * Festival season pictures, all original. Imagery stays to lamps, colours, patterns,
@@ -46,39 +47,8 @@ export const FESTIVAL_PICTURES: Record<string, Picture[]> = {
       'DDDDDDDDDDD',
     ] },
   ],
-  holi: [
-    { id: 'fx-gujiya', name: 'Gujiya', rows: [
-      '....SSSSS....',
-      '..SSSSSSSSS..',
-      '.SSSFSSSFSSS.',
-      'SSSSSSSSSSSSS',
-      'SSFSSSFSSSFSS',
-      'KSKSKSKSKSKSK',
-      '.KKKKKKKKKKK.',
-    ] },
-    { id: 'fx-gulaal-thali', name: 'Gulaal thali', rows: [
-      '...MM....YY...',
-      '..MMMM..YYYY..',
-      '.WMMMMWWYYYYW.',
-      'WWWWWWWWWWWWWW',
-      'WGGGGWWWWBBBBW',
-      '.WGGGGWWBBBBW.',
-      '..WWWWWWWWWW..',
-    ] },
-    { id: 'fx-gubbare', name: 'Gubbare', rows: [
-      '.MMM....BBB.',
-      'MMMMM..BBBBB',
-      'MMMMM..BBBBB',
-      'MMMMM..BBBBB',
-      '.MMM....BBB.',
-      '..M..YYY.B..',
-      '....YYYYY...',
-      '....YYYYY...',
-      '....YYYYY...',
-      '.....YYY....',
-      '......Y.....',
-    ] },
-  ],
+  // Drawn in scripts/art/pictures_holi.py; the last one is the Holi week reward.
+  holi: HOLI_DRAWN,
   eid: [
     { id: 'fx-chaand', name: 'Chaand sitara', rows: [
       'IIIIIIIIIII',

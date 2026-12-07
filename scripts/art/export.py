@@ -2,7 +2,7 @@
 chapter uses (bigger boards in later chapters). Run: python3 scripts/art/export.py [--sheet out.png]"""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import pictures_a, pictures_b
+import pictures_a, pictures_b, pictures_holi
 from pixelart import preview
 from PIL import Image
 
@@ -29,3 +29,22 @@ for p in out:
 lines.append('];')
 open(os.path.join(root, 'src/levels/drawn.ts'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
 print(len(out), 'pictures', 'sizes', sorted({max(len(p['rows']), len(p['rows'][0])) for p in out}))
+
+# Holi festival pack: 20 to 24 cells, growing through the pack; the reward is the biggest.
+holi = []
+for i, (key, name, hi, fn) in enumerate(pictures_holi.ORDER):
+    last = i == len(pictures_holi.ORDER) - 1
+    size = 24 if last else round(20 + 4 * i / (len(pictures_holi.ORDER) - 2))
+    holi.append({'id': key, 'name': name, 'hi': hi, 'rows': fn().render(size), 'reward': last})
+lines = ["import type { Picture } from '../core/levelgen';", '',
+         '/**', ' * The Holi festival pack, drawn in scripts/art/pictures_holi.py and rendered by', ' * scripts/art/export.py. Generated: edit the drawings, not this file.', ' */',
+         'export interface FestivalDrawn extends Picture {', '  hi: string;', '  /** The Holi week reward: unlocked by playing on 7 different days of the season. */', '  reward?: boolean;', '}', '',
+         'export const HOLI_DRAWN: FestivalDrawn[] = [']
+for p in holi:
+    extra = ', reward: true' if p['reward'] else ''
+    lines.append(f"  {{ id: {json.dumps(p['id'])}, name: {json.dumps(p['name'])}, hi: {json.dumps(p['hi'], ensure_ascii=False)}{extra}, rows: [")
+    lines += [f"    '{r}'," for r in p['rows']]
+    lines.append('  ] },')
+lines.append('];')
+open(os.path.join(root, 'src/levels/drawnHoli.ts'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+print(len(holi), 'Holi pictures')

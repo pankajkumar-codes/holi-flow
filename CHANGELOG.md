@@ -4,6 +4,12 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Holi 2027 pack and Holi week
+- The Holi pack grows from 3 small pictures to 12 drawn ones (about 20x20 to 24x24): gujiya, gulaal thali, water balloons, Holika fire, matki, tesu flowers, rangoli, a bucket of colour, mor pankh, a flower basket, a colour cart and a bansuri. Pictures finished in an earlier season stay finished.
+- The pack opens a few at a time: 4 on the first day of the season, one more each day, all 12 by the end (season 15-25 March 2027).
+- Holi week: finish any picture on 7 different days of the season to open a 13th reward picture, "Rang barse". Seven coloured marks on the pack screen show the days played, and a toast counts each new day.
+- The menu pill only counts pictures that are open today, and "Next picture" stops at the last open one.
+
 ### Real pictures in 82 of 100 levels
 - 62 new pictures of real things from each chapter's place: a Ganga boat, a cow and a temple bell in Varanasi; a camel, Hawa Mahal and a kathputli in Jaipur; Chinese fishing nets, Kathakali and a crab in Kochi; a kaali-peeli taxi, vada pav and a double-decker in Mumbai; the White Rann, flamingos and a bhunga in Kutch. Level 100 is "Holi hai!".
 - Generated patterns now appear only on the easy breather levels (every fifth level), 18 in all instead of 80.
