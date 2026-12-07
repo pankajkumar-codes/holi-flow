@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Turn a photo into a Holi Flow picture (rows of palette keys).
 
-Usage: photo-to-level.py IMAGE --size 28 --colors 5 [--keys MSYGIBRKDFWP] [--bg auto|none] [--preview out.png]
+Usage: photo-to-level.py IMAGE --size 28 --colors 5 [--keys MSYGIBRKDFWP] [--bg auto|none] [--method box|mode] [--preview out.png]
 
 Steps: remove a plain background by flood fill from the edges, crop to the subject,
-shrink with box filtering, then map every pixel to the nearest of the best K palette
-colours (perceptual distance). Small specks are cleaned up so levels stay playable.
+shrink, then map every pixel to the nearest of the best K palette colours (perceptual
+distance). Small specks are cleaned up so levels stay playable.
+
+--method box (photos): average each cell, then pick its colour.
+--method mode (flat drawings, e.g. CC0 SVG clip art): pick a colour for every source pixel
+first, then give each cell its most common colour. Flat areas stay flat and thin outlines
+don't smear into brown.
 """
 import argparse, json, sys
 from collections import Counter, deque
@@ -64,6 +69,7 @@ def main():
   ap.add_argument('--keys', default=''.join(PALETTE))
   ap.add_argument('--bg', default='auto', choices=['auto', 'none'])
   ap.add_argument('--tol', type=float, default=180.0)
+  ap.add_argument('--method', default='box', choices=['box', 'mode'])
   ap.add_argument('--preview')
   a = ap.parse_args()
 
@@ -79,16 +85,38 @@ def main():
   px = small.load()
 
   cand = {k: lab(hex2rgb(PALETTE[k])) for k in a.keys}
-  cells = [(x, y, lab(px[x, y][:3])) for y in range(gh) for x in range(gw) if px[x, y][3] >= 128]
+  if a.method == 'mode':
+    # Work from a copy 6x the grid size; every sample votes, the palette is picked from them.
+    f = 6
+    big = img.resize((gw * f, gh * f), Image.NEAREST).load()
+    samples = {}
+    for y in range(gh * f):
+      for x in range(gw * f):
+        p = big[x, y]
+        if p[3] >= 128: samples.setdefault((x // f, y // f), []).append(p[:3])
+    cache = {}
+    def lab_c(rgb):
+      if rgb not in cache: cache[rgb] = lab(rgb)
+      return cache[rgb]
+    cells = []
+    for (x, y), ps in samples.items():
+      if len(ps) * 2 < f * f: continue  # mostly background
+      top = Counter(tuple(c // 8 * 8 for c in p) for p in ps).most_common(1)[0][0]
+      cells.append((x, y, lab_c(top), [lab_c(tuple(c // 8 * 8 for c in p)) for p in ps]))
+  else:
+    cells = [(x, y, lab(px[x, y][:3]), None) for y in range(gh) for x in range(gw) if px[x, y][3] >= 128]
   # Greedy palette pick: the subset of K colours that minimises total error.
   chosen = []
   for _ in range(min(a.colors, len(cand))):
     best = min((k for k in cand if k not in chosen),
-               key=lambda k: sum(min(dist(c, cand[j]) for j in chosen + [k]) for _, _, c in cells))
+               key=lambda k: sum(min(dist(c, cand[j]) for j in chosen + [k]) for _, _, c, _ in cells))
     chosen.append(best)
   grid = [['.'] * gw for _ in range(gh)]
-  for x, y, c in cells:
-    grid[y][x] = min(chosen, key=lambda k: dist(c, cand[k]))
+  for x, y, c, votes in cells:
+    if votes:
+      grid[y][x] = Counter(min(chosen, key=lambda k: dist(v, cand[k])) for v in votes).most_common(1)[0][0]
+    else:
+      grid[y][x] = min(chosen, key=lambda k: dist(c, cand[k]))
   # Clean specks: a cell with no same-colour neighbour takes its most common neighbour.
   for _ in range(2):
     for y in range(gh):
