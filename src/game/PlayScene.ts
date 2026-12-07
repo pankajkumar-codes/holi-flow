@@ -93,6 +93,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
   held = false;
   /** Water balloon: armed means the next tap on the picture throws it. */
   balloonArmed = false;
+  private aimToast?: () => void;
   private earnedBalloon = false;
   private balloonBtn: Phaser.GameObjects.Container | null = null;
   /** A level from the developer editor: no progress is saved and there is no "next". */
@@ -642,7 +643,8 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
       return;
     }
     this.balloonArmed = !this.balloonArmed;
-    if (this.balloonArmed) this.toast(this.t.balloonAim);
+    if (this.balloonArmed) this.aimToast = this.toast(this.t.balloonAim);
+    else this.clearAimToast();
     this.drawBalloonButton();
   }
 
@@ -662,6 +664,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     if (!cells.length) {
       // Missed the picture (or a painted pixel): put the balloon away again. An uncoated rain
       // drum looks paintable, so say why nothing happened (the balloon is not spent).
+      this.clearAimToast();
       if (cell >= 0 && this.game2.needsBase[cell]) this.toast(this.t.balloonDrum);
       this.balloonArmed = false;
       this.drawBalloonButton();
@@ -669,6 +672,7 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     }
     if (!spendBalloon()) return false;
     this.balloonArmed = false;
+    this.clearAimToast();
     // Logged with the taps so Undo can replay (or take back) the throw.
     this.moveLog.push({ tick: this.game2.tick, lane: -1, cell });
     this.log('balloon_used', { level: this.level.id, cells: cells.length });
@@ -1038,12 +1042,24 @@ export class PlayScene extends Phaser.Scene implements CoachHost {
     else this.scene.start('chapter', { chapter: this.level.chapter ?? 0 });
   }
 
-  /** Short message over the board that fades by itself. */
-  private toast(msg: string): void {
+  /** A short message under the top bar. Returns a function that takes it down early. */
+  private toast(msg: string): () => void {
     const t = text(this, W / 2, 200, msg, 26, THEME.inkHex, '700').setDepth(40);
     const bg = this.add.graphics().setDepth(39);
     bg.fillStyle(0xfff6c8, 1).fillRoundedRect(W / 2 - t.width / 2 - 24, 200 - 30, t.width + 48, 60, 24);
-    this.tweens.add({ targets: [t, bg], alpha: 0, delay: 3000, duration: 400, onComplete: () => (t.destroy(), bg.destroy()) });
+    const done = () => {
+      this.tweens.killTweensOf([t, bg]);
+      t.destroy();
+      bg.destroy();
+    };
+    this.tweens.add({ targets: [t, bg], alpha: 0, delay: 3000, duration: 400, onComplete: done });
+    return done;
+  }
+
+  /** Takes down the "tap the picture" aim toast once the balloon is thrown or put away (QA3-5). */
+  private clearAimToast(): void {
+    this.aimToast?.();
+    this.aimToast = undefined;
   }
 
   /** Rewind to just before the last pichkari went on, and keep playing from there. */

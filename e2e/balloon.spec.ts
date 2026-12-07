@@ -19,8 +19,17 @@ test('a water balloon paints a 3x3 splash and is used up', async ({ page }) => {
   await waitForPlay(page, 'level 6', 's.sys.isActive() && s.levelIndex === 5 && s.balloonRect()', 30_000, errors);
   const box = (await page.locator('canvas').boundingBox())!;
   const tap = (x: number, y: number) => page.mouse.click(box.x + (x / 720) * box.width, box.y + (y / 1280) * box.height);
+  const aimShown = () => page.evaluate(() => (window as any).__holi.scene.getScene('play').children.list.some((o: any) => o.type === 'Text' && o.active && /throw your water balloon/.test(o.text)));
+  // Arm, put away: the aim toast goes with it (QA3-5).
   await tap(152, 72);
   await waitForPlay(page, 'armed', 's.balloonArmed', 5_000, errors);
+  expect(await aimShown()).toBe(true);
+  await tap(152, 72);
+  await waitForPlay(page, 'put away', '!s.balloonArmed', 5_000, errors);
+  expect(await aimShown()).toBe(false);
+  await tap(152, 72);
+  await waitForPlay(page, 'armed', 's.balloonArmed', 5_000, errors);
+  expect(await aimShown()).toBe(true);
   // Aim at the middle of the first row that has a pixel.
   const target = await page.evaluate(() => {
     const s = (window as any).__holi.scene.getScene('play');
@@ -30,6 +39,7 @@ test('a water balloon paints a 3x3 splash and is used up', async ({ page }) => {
   expect(target.expected).toBeGreaterThan(0);
   await tap(target.x, target.y);
   await waitForPlay(page, 'balloon thrown', `!s.balloonArmed && s.game2.remaining === ${target.remaining - target.expected}`, 5_000, errors);
+  expect(await aimShown()).toBe(false);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('holiflow.save.v1')!).balloons)).toBe(2);
   await page.waitForTimeout(400);
   await page.screenshot({ path: `test-results/balloon-${test.info().project.name}.png` });

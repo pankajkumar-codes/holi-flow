@@ -4,6 +4,9 @@ Player-facing changes, newest first. One entry per pull request.
 
 ## Unreleased
 
+### Balloon aim message goes away on time
+- The "Tap the picture to throw your water balloon" message now disappears as soon as the balloon is thrown or put away, instead of staying on screen for three more seconds.
+
 ### Settings sheet fixes
 - Turning Symbols on or off in a level now redraws them in place; the level carries on instead of starting over (QA3-2).
 - Tapping a blank part of the white settings sheet no longer closes it. The dark area above it, Done and Esc still do (QA3-3).
